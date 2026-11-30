@@ -371,7 +371,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .it-row>*{min-width:0}.it-row input{width:100%}
 @media (max-width:760px){dialog.dlg.ancho{width:100vw;max-width:100vw}}
 .cot-l{margin:8px 0;padding-left:18px}.cot-l li{margin-bottom:6px}
-.cot-t{width:100%;font-size:.86rem;margin-top:8px}.cot-t td,.cot-t th{vertical-align:top;padding:5px 6px}.cot-t .cot-d{display:block;max-width:360px;overflow-wrap:anywhere}.cot-t select.inp{min-width:170px}
+.cot-t{width:100%;font-size:.86rem;margin-top:8px}.cot-t td,.cot-t th{vertical-align:top;padding:5px 6px}.cot-t .cot-d{display:block;max-width:360px;overflow-wrap:anywhere}.cot-t select.inp{min-width:170px}.ok-t{color:var(--ok)}.fx-l{margin:6px 0;padding:0;list-style:none;font-size:.86rem}.fx-l li{padding:2px 0}.fx-l .no{color:var(--warn)}.fx-l .si{color:var(--ok)}.fx-e{min-width:230px}.fx-e .fx-ok{color:var(--ok);font-weight:600}.fx-e .fx-no{color:var(--warn);display:block;margin-bottom:3px}
 dialog.dlg.doc{width:min(900px,98vw);height:92vh}dialog.dlg.doc .doc-f{width:100%;height:calc(92vh - 60px);border:0;background:#fff}
 .hrow{margin-bottom:12px}
 @media (max-width:760px){.tools select.inp{flex:1 1 100%}.hrow h2{flex:1 1 100%}.hrow .spacer{display:none}.hrow .btn{flex:1}.modbtn{margin-left:auto!important}.bell{margin-left:auto}.bell:not([hidden])+.modbtn{margin-left:8px!important}}
@@ -750,16 +750,127 @@ function leerCotizacion(t,o,pags){const r={items:[],filas:[]};const N=t.replace(
  if(!r.filas.length){/* Respaldo: línea por línea, sin tomar números que hacen parte de la descripción (235R17.5) */
   for(const l of N.split(/\n/).map(x=>x.trim()).filter(Boolean)){const parts=l.split(/\s+/),V=parts.filter(x=>esNum(x)).map(numTxt).filter(v=>v>=50);if(V.length<2)continue;
    const desc=parts.filter(x=>!esNum(x)).join(" ");if(desc.length<3)continue;r.filas.push({desc,cant:null,pu:Math.min(...V),iva:null,sub:null,tot:Math.max(...V),seguro:false})}}
+ proponerArticulos(r,o);
+ return r}
+/* Propone el artículo del pedido para cada renglón leído (cotización o factura). op.sinPrecio=false: también artículos que ya tienen precio. op.prov: solo los de ese proveedor. */
+function proponerArticulos(r,o,op={}){const AL=DB.docs(COL.cfg).get("cot_alias")?.m||{};
  /* Proponer artículo del pedido para cada renglón (lo aprendido primero) */
  /* Puntaje: lo aprendido (clave nueva 3, clave antigua 1), palabras del nombre (0 a 1) y cantidad igual a la del pedido (+1,5; también en kg u otra unidad de precio) */
- const its=activos(o).map(it=>{const a=it.art?arts().get(it.art):null;return{it,i:o.items.indexOf(it),n:norm(artNom(it)),tk:norm(artNom(it)).split(" ").filter(w=>w.length>2&&!/^\d+$/.test(w)),qs:[+it.cant,a?.factor>0?+it.cant*a.factor:null].filter(v=>v>0)}});
+ const its=activos(o).filter(it=>!op.prov||!activos(o).some(j=>j.prov===op.prov)||it.prov===op.prov).map(it=>{const a=it.art?arts().get(it.art):null;return{it,i:o.items.indexOf(it),n:norm(artNom(it)),tk:norm(artNom(it)).split(" ").filter(w=>w.length>2&&!/^\d+$/.test(w)),qs:[+it.cant,a?.factor>0?+it.cant*a.factor:null].filter(v=>v>0)}});
  const pares=[];r.filas.forEach((f,fi)=>{const nd=norm(f.desc),cd=nd.replace(/ /g,""),al=r.prov&&AL[r.prov+"|"+claveDesc(f.desc)],alv=r.prov&&AL[r.prov+"|"+claveVieja(f.desc)];
-  for(const x of its){let s=al?(al===x.n?3:0):(alv&&alv===x.n?1:0);if(x.tk.length)s+=x.tk.filter(w=>nd.split(" ").includes(w)||cd.includes(w)).length/x.tk.length;
+  for(const x of its){let s=al?(al===x.n?3:0):(alv&&alv===x.n?1:0);if(x.tk.length)s+=x.tk.filter(w=>nd.split(" ").includes(w)||cd.includes(w)).length/x.tk.length;if(op.sinPrecio===false){const nn=x.n.split(" ").filter(w=>/^\d+$/.test(w));if(nn.length)s+=.6*nn.filter(w=>new RegExp("(^|[^0-9])"+w+"(?![0-9])").test(nd)).length/nn.length}
    if(f.cant>0&&x.qs.some(q=>Math.abs(q-f.cant)<=Math.max(.01,q*.005)))s+=1.5;if(s>=.5)pares.push({fi,i:x.i,s})}});
  pares.sort((a,b)=>b.s-a.s);const usF=new Set(),usI=new Set();for(const p of pares){if(usF.has(p.fi)||usI.has(p.i))continue;usF.add(p.fi);usI.add(p.i);r.filas[p.fi].i=p.i}
  /* Si queda un solo renglón y un solo artículo sin pareja, se proponen juntos */
- const fl=r.filas.map((f,fi)=>fi).filter(fi=>!usF.has(fi)),il=its.filter(x=>!usI.has(x.i)&&!(+x.it.precio>0));if(fl.length===1&&il.length===1)r.filas[fl[0]].i=il[0].i
+ const fl=r.filas.map((f,fi)=>fi).filter(fi=>!usF.has(fi)),il=its.filter(x=>!usI.has(x.i)&&(op.sinPrecio===false||!(+x.it.precio>0)));if(fl.length===1&&il.length===1)r.filas[fl[0]].i=il[0].i
+ /* Factura: si quedan renglones sin artículo, se agrupan en el artículo cuyo valor coincide con la suma (por ejemplo «1 global») */
+ if(op.agrupar){const U=r.filas.filter(f=>f.i==null);if(U.length&&its.length){const val=x=>(+x.it.cant||0)*(+x.it.precio||0),suma=ii=>r.filas.filter(f=>f.i===ii||(f.i==null)).reduce((s,f)=>s+(+f.sub||0),0);
+  const x=its.find(x=>val(x)>0&&Math.abs(r.filas.filter(f=>f.i===x.i).reduce((s,f)=>s+(+f.sub||0),0)+U.reduce((s,f)=>s+(+f.sub||0),0)-val(x))<=100)||(its.length===1?its[0]:null);
+  if(x)for(const f of U)f.i=x.i}}
+}
+/* ---------- Lectura de facturas electrónicas (PDF) ----------
+   Se lee la factura, se compara con el pedido (que ya trae el precio de la cotización o de la OC) y Laura corrige lo que difiera.
+   El PDF no se guarda; en el pedido solo queda el resumen de la verificación (o.facs). */
+const NIT_EMPRESA="800192049";
+const pesoD=n=>"$"+new Intl.NumberFormat("es-CO",{maximumFractionDigits:2}).format(+n||0);
+const anum=s=>String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+const fIso=s=>{s=String(s||"");let m=s.match(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);if(m)return`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;m=s.match(/\d{4}-\d{2}-\d{2}/);return m?m[0]:""};
+/* Renglones de la factura: se ubica el título "Cantidad" y cada renglón es una línea con varios números a su derecha.
+   Se valida con las cuentas: cantidad × unitario = valor del renglón; el IVA sale de su valor (19, 5 o 0 %). */
+function filasFactura(P){
+ const cant=P.filter(p=>/^cant(idad)?\.?$/i.test(p.s.trim())).sort((a,b)=>b.y-a.y)[0];if(!cant)return null;
+ const yNum=P.filter(p=>esNum(p.s)&&Math.abs(p.y-cant.y)>3).map(p=>p.y);
+ const hdr=P.filter(p=>p.y<=cant.y+16&&p.y>=cant.y-6&&!esNum(p.s)&&(Math.abs(p.y-cant.y)<=3||!yNum.some(y=>Math.abs(y-p.y)<=3))),yTop=Math.min(...hdr.map(p=>p.y),cant.y)-2,cx=cant.x+cant.w/2,xNum=cant.x-12;
+ const pie=P.filter(p=>p.y<yTop&&/^(sub\s*-?\s*total|total|t[eé]rminos|observaciones|notas|valor en letras|son:|hoja)/i.test(p.s.trim())).sort((a,b)=>b.y-a.y)[0],yBot=pie?pie.y+2:-1e9;
+ const zona=P.filter(p=>p.y<yTop&&p.y>yBot);
+ const nums=zona.filter(p=>esNum(p.s)&&p.x+p.w>=xNum&&numTxt(p.s)>0);
+ const L=[];for(const n of nums.sort((a,b)=>b.y-a.y)){const l=L.find(r=>Math.abs(r.y-n.y)<=3);if(l)l.ns.push(n);else L.push({y:n.y,ns:[n]})}
+ const anc=L.filter(l=>l.ns.length>=2);if(!anc.length)return null;
+ const cerca=(u,v)=>Math.abs(u-v)<=Math.max(2,v*.002);
+ return anc.map((a,k)=>{const sup=k?(anc[k-1].y+a.y)/2:yTop+1,inf=k<anc.length-1?(a.y+anc[k+1].y)/2:yBot;
+  /* La descripción es el texto de la izquierda; se descartan número de renglón, código y unidad (enteros sueltos) */
+  const txt=zona.filter(p=>p.y<sup&&p.y>=inf&&p.x+p.w<xNum+4&&!/^[\d$]{1,8}$/.test(p.s.trim())).sort((p,q)=>q.y-p.y||p.x-q.x);
+  const V=a.ns.map(n=>({v:numTxt(n.s),x:n.x+n.w/2})).filter(n=>n.v>0);
+  const cn=V.slice().sort((p,q)=>Math.abs(p.x-cx)-Math.abs(q.x-cx))[0],q=cn&&Math.abs(cn.x-cx)<30?cn.v:null;
+  let sub=null,pu=null;
+  if(q!=null)for(const s of V.filter(n=>n!==cn).sort((p,q)=>q.v-p.v)){const p=V.find(n=>n!==cn&&n!==s&&cerca(q*n.v,s.v));if(p){sub=s;pu=p;break}}
+  const seg=sub!=null;
+  if(!seg){const R=V.filter(n=>n!==cn).sort((p,q)=>p.x-q.x);pu=R[0]||cn;sub=R[R.length-1]||cn}
+  const rest=V.filter(n=>n!==cn&&n!==pu&&n!==sub);let iva=null;
+  for(const r of rest){const t=snapIva(r.v/sub.v*100);if([5,19].includes(t)&&Math.abs(r.v-sub.v*t/100)<=Math.max(2,sub.v*.003)){iva=t;break}}
+  if(iva==null)for(const r of rest){const t=[5,19].find(t=>cerca(sub.v*(1+t/100),r.v));if(t){iva=t;break}}
+  if(iva==null){const pc=rest.find(r=>[5,19].includes(r.v));if(pc)iva=pc.v}
+  const sinIva=iva==null;if(sinIva)iva=0;
+  return{desc:txt.map(p=>p.s).join(" ").replace(/\s+/g," ").trim(),cant:q,pu:Math.round(pu.v*100)/100,sub:sub.v,iva,seguro:seg&&(!sinIva||rest.length===0)}})}
+/* Valor que está a la derecha de un rótulo (Subtotal, IVA, Total factura) en la hoja de los totales */
+function valFila(pags,re){for(const P of pags){if(!P.some(p=>/^total factura/i.test(p.s.trim())))continue;
+ let best=null;for(const L of P.filter(p=>re.test(p.s.trim())))for(const n of P.filter(p=>p!==L&&Math.abs(p.y-L.y)<=3&&p.x>L.x&&/\d[.,]\d{2}$/.test(p.s.trim())))if(!best||n.x>best.x)best=n;
+ if(best)return numTxt(best.s)}return null}
+function leerFactura(t,o,pags){const r={filas:[]};const J=t.replace(/\s+/g," ");
+ let m=J.match(/N[uú]mero de Factura\s*:?\s*([A-Z]{0,6}\d*[-\s]?\d+)/i)||J.match(/Factura[^\d]{0,40}?(?:No\.?|N[oº°]\.?|N[uú]mero)\s*:?\s*([A-Z]{0,6}\d*[-\s]?\d+)/i);if(m)r.num=m[1].trim().replace(/\s+/g,"-");
+ m=J.match(/\b[0-9a-f]{96}\b/i);if(m)r.cufe=m[0].toLowerCase();
+ m=J.match(/Fecha de Emisi[oó]n\s*:?\s*(\d{1,2}[\/-]\d{1,2}[\/-]\d{4}|\d{4}-\d{2}-\d{2})/i);if(m)r.fecha=fIso(m[1]);
+ m=J.match(/Fecha de Vencimiento\s*:?\s*(\d{1,2}[\/-]\d{1,2}[\/-]\d{4}|\d{4}-\d{2}-\d{2})/i);if(m)r.vence=fIso(m[1]);
+ m=J.match(/Forma de pago\s*:?\s*(Contado|Cr[eé]dito)/i);if(m)r.forma=m[1][0].toUpperCase()+m[1].slice(1).toLowerCase();
+ m=J.match(/Nit del Emisor\s*:?\s*([\d.]{6,14})/i);if(m)r.nit=m[1].replace(/\./g,"");
+ m=J.match(/Raz[oó]n Social\s*:?\s*(.+?)\s+Nombre Comercial/i);if(m)r.nombre=m[1].trim();
+ m=J.match(/Adquiriente[\s\S]{0,400}?N[uú]mero Documento\s*:?\s*([\d.]{6,14})/i);if(m)r.comp=m[1].replace(/\./g,"");
+ if(!r.nit){const ns=[...junta(t).replace(/(\d)[.\s](?=\d{3}\b)/g,"$1").matchAll(/\b(\d{6,10})(?:\s*-\s*\d)?\b/g)].map(x=>x[1]).filter(n=>n!==NIT_EMPRESA);r.nit=ns.find(n=>provs().has(n))||""}
+ if(!r.comp&&J.replace(/[.\s]/g,"").includes(NIT_EMPRESA))r.comp=NIT_EMPRESA;
+ for(const P of pags||[]){const F=filasFactura(P);if(F)r.filas.push(...F)}
+ r.sub=valFila(pags||[],/^subtotal$/i);r.iva=valFila(pags||[],/^iva$/i);r.tot=valFila(pags||[],/^total factura/i);
+ if(r.tot==null){m=J.match(/Total factura[^\d]{0,20}([\d.,]+\d)/i);if(m)r.tot=numTxt(m[1])}
+ if(r.sub==null&&r.filas.length)r.sub=r.filas.reduce((s,f)=>s+f.sub,0);
+ proponerArticulos(r,o,{sinPrecio:false,agrupar:true,prov:r.nit&&provs().has(r.nit)?r.nit:null});
  return r}
+/* Compara la factura con el pedido. «rows» son los renglones tal como están en pantalla (Laura puede corregirlos);
+   «ov» son los valores del pedido que Laura ya ajustó a la factura y todavía no ha guardado. */
+function cotejarFactura(r,rows,o,id,ov={}){
+ rows=rows.map((x,k)=>({...x,k}));const E=[],its=activos(o),ok=(c,t)=>E.push({ok:!!c,t}),nom=n=>provs().get(n)?.nombre||n;
+ const asig=rows.filter(x=>x.i!=null&&o.items[x.i]),nitsP=[...new Set((asig.length?asig.map(x=>o.items[x.i]):its).map(i=>i.prov).filter(Boolean))];
+ if(!r.nit)ok(false,"No encontré el NIT del emisor en la factura.");
+ else if(!nitsP.length)ok(false,"Los artículos del pedido todavía no tienen proveedor.");
+ else if(nitsP.includes(r.nit))ok(true,`Emisor: ${nom(r.nit)} (${r.nit}), igual al proveedor del pedido.`);
+ else ok(false,`El NIT de la factura (${r.nit}${r.nombre?", "+r.nombre:""}) no es el del proveedor del pedido (${nitsP.map(n=>nom(n)+" "+n).join(", ")}).`);
+ if(!r.comp)ok(false,"No encontré a nombre de quién está la factura.");
+ else ok(r.comp===NIT_EMPRESA,r.comp===NIT_EMPRESA?"A nombre de Truchas Belmira (NIT 800192049).":`La factura está a nombre del NIT ${r.comp}, no de Truchas Belmira.`);
+ const num=anum(r.num),dup=[];
+ if(num||r.cufe)for(const[oid,x]of ords()){if(oid===id||x.anulada)continue;
+  const c=Object.entries(x.facs||{}).find(([k,d])=>(r.cufe&&d.cufe===r.cufe)||(r.nit&&d.nit===r.nit&&anum(k)===num));
+  if(c||(num&&r.nit&&activos(x).some(i=>i.prov===r.nit&&anum(i.fac)===num)))dup.push(oid)}
+ ok(!dup.length,dup.length?`Esta factura ya está registrada en ${dup.join(", ")}.`:"No está registrada en otro pedido.");
+ const T=100,G=new Map(),L=rows.map((x,k)=>({k,i:x.i,dif:[],ped:null,sinPar:!(x.i!=null&&o.items[x.i])}));
+ let sumF=0,sumP=0,sumSub=0;
+ rows.forEach((x,k)=>{sumSub+=(+x.cant||0)*(+x.pu||0);if(!L[k].sinPar){if(!G.has(x.i))G.set(x.i,[]);G.get(x.i).push(x)}});
+ for(const[i,xs]of G){const it=o.items[i],a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fac=a?.factor||1,l0=L[xs[0].k];
+  const precio=ov[i]?.precio!=null?ov[i].precio:+it.precio||0,iva=ov[i]?.iva!=null?ov[i].iva:+it.iva||0,sub=v=>(+v.cant||0)*(+v.pu||0);
+  if(xs.length===1){const x=xs[0],enUP=up&&x.cant!=null&&Math.abs(x.cant-it.cant*fac)<Math.abs(x.cant-it.cant),uni=enUP?a.unidadPrecio:it.u,eq=enUP?it.cant*fac:+it.cant,ep=enUP?precio/fac:precio;
+   l0.ped={cant:eq,pu:ep,iva,uni};
+   if(!(x.cant>0))l0.dif.push({c:"cant",t:"No se leyó la cantidad."});
+   else if(Math.abs(x.cant-eq)>Math.max(.01,eq*.005))l0.dif.push({c:"cant",t:`Cantidad: la factura trae ${fmtN(x.cant)} y el pedido ${fmtN(eq)} ${uni}.`});
+   if(!(ep>0))l0.dif.push({c:"pu",t:"El pedido no tiene precio para este artículo."});
+   else if(!(x.pu>0))l0.dif.push({c:"pu",t:"No se leyó el precio unitario."});
+   else if(Math.abs(x.pu-ep)>1)l0.dif.push({c:"pu",t:`Precio: la factura trae ${pesoD(x.pu)} y el pedido ${pesoD(ep)} por ${uni} (${x.pu>ep?"+":"−"}${pesoD(Math.abs(x.pu-ep))}).`});
+   if(+x.iva!==iva)l0.dif.push({c:"iva",t:`IVA: la factura trae ${x.iva} % y el pedido ${iva} %.`});
+   sumF+=sub(x)*(1+(+x.iva||0)/100);sumP+=eq*ep*(1+iva/100)}
+  else{/* Varios renglones de la factura para un solo artículo del pedido (por ejemplo «1 global»): se comparan las sumas */
+   const sf=xs.reduce((s,x)=>s+sub(x),0),ivf=xs.reduce((s,x)=>s+sub(x)*(+x.iva||0)/100,0),sp=(+it.cant||0)*precio,ivp=sp*iva/100;
+   l0.agr=xs.length;l0.ped={sub:sp,iva:ivp,n:xs.length};xs.slice(1).forEach(x=>L[x.k].ref=xs[0].k+1);
+   if(!(sp>0))l0.dif.push({c:"pu",t:"El pedido no tiene precio para este artículo."});
+   else if(Math.abs(sf-sp)>T)l0.dif.push({c:"pu",t:`Valor: los ${xs.length} renglones suman ${pesoD(sf)} sin IVA y el pedido tiene ${pesoD(sp)} (${sf>sp?"+":"−"}${pesoD(Math.abs(sf-sp))}).`});
+   if(Math.abs(ivf-ivp)>T)l0.dif.push({c:"iva",t:`IVA: los renglones suman ${pesoD(ivf)} y el pedido ${pesoD(ivp)} (${iva} %).`});
+   sumF+=sf+ivf;sumP+=sp+ivp}}
+ const sinPar=L.filter(l=>l.sinPar).length;
+ if(sinPar)ok(false,`${sinPar===1?"Un renglón de la factura no tiene":sinPar+" renglones de la factura no tienen"} artículo del pedido.`);
+ if(r.tot!=null&&r.sub!=null&&r.iva!=null)ok(Math.abs(r.sub+r.iva-r.tot)<=T,Math.abs(r.sub+r.iva-r.tot)<=T?"Las cuentas de la factura cuadran (subtotal + IVA = total).":`Las cuentas de la factura no cuadran: ${peso(r.sub)} + ${peso(r.iva)} no da ${peso(r.tot)}. Revisa la lectura.`);
+ if(r.sub!=null&&rows.length)ok(Math.abs(sumSub-r.sub)<=T,Math.abs(sumSub-r.sub)<=T?"Los renglones suman el subtotal de la factura.":`Los renglones suman ${peso(sumSub)} y la factura dice ${peso(r.sub)}. Revisa la lectura.`);
+ const tf=r.tot!=null?r.tot:Math.round(sumF),dT=tf-sumP;
+ ok(asig.length&&Math.abs(dT)<=T,!asig.length?"Asigna los renglones a los artículos del pedido para comparar el total.":Math.abs(dT)<=T?`Total de la factura ${peso(tf)}, igual al del pedido (${peso(sumP)}).`:`Total de la factura ${peso(tf)} y del pedido ${peso(sumP)} (diferencia ${peso(Math.abs(dT))}).`);
+ const usados=new Set(asig.map(x=>x.i)),faltan=its.filter(i=>(!nitsP.length||!i.prov||nitsP.includes(i.prov))&&!usados.has(o.items.indexOf(i))&&(!r.nit||!i.prov||i.prov===r.nit));
+ return{enc:E,lin:L,faltan,tot:{fac:tf,ped:sumP},dup,issues:[...E.filter(e=>!e.ok).map(e=>e.t),...L.flatMap(l=>l.dif.map(d=>`${l.k+1}. ${d.t}`))]}}
+/* Marca de verificación de la factura de un artículo */
+const verFac=(o,it)=>{if(!it.fac)return"";const d=(o.facs||{})[it.fac];if(!d)return'<span class="warn-t">Sin verificar con el PDF</span>';
+ return d.ok?`<span class="ok-t">✓ Verificada con el PDF el ${fecha(d.ver)} por ${esc(persona(d.por))}</span>`:`<span class="warn-t">Registrada con diferencias el ${fecha(d.ver)}: ${esc(d.motivo||"")}</span>`};
 /* ---------- Orden de pedido al proveedor (documento para enviar) ---------- */
 /* Artículos de un proveedor agrupados por documento (OC de World Office o cotización), para ver el desglose y sacar una orden por cada OC */
 function gruposProv(o,nit){const M=new Map();for(const it of activos(o).filter(i=>i.prov===nit)){const k=it.oc?(it.ocTipo==="cot"?"Cotización "+it.oc:"OC "+it.oc):it.cot?"Cotización "+it.cot+" (sin soporte)":"Sin OC ni cotización";if(!M.has(k))M.set(k,[]);M.get(k).push(it)}return[...M].map(([k,its])=>({k,its,sub:its.reduce((s,i)=>s+totItem(i),0)}))}
@@ -1038,10 +1149,10 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
    <label class="f"${it.oc&&it.ocTipo!=="cot"?"":" hidden"}>N.º de OC<input class="inp" data-i="${i}" data-k="oc" value="${it.ocTipo!=="cot"?esc(it.oc||""):""}"></label>
    <label class="f">Remisión<input class="inp" data-i="${i}" data-k="rem" value="${esc(it.rem||"")}"></label>
    <label class="f">Documento<select class="inp" data-i="${i}" data-k="facTipo">${TIPODOC.map(t=>`<option${(it.facTipo||TIPODOC[0])===t?" selected":""}>${t}</option>`).join("")}</select></label>
-   <label class="f">Número de factura<input class="inp" data-i="${i}" data-k="fac" value="${esc(it.fac||"")}" placeholder="FE-…"></label>
+   <label class="f">Número de factura<input class="inp" data-i="${i}" data-k="fac" value="${esc(it.fac||"")}" placeholder="FE-…">${it.fac?`<span class="hint">${verFac(o,it)}</span>`:""}</label>
    ${it.rec?.estado==="nov"?`<label class="f wide">Solución de la novedad<select class="inp" data-i="${i}" data-k="solTipo"><option value="">Sin resolver</option>${["Reenvío","Nota crédito","Devolución","Se acepta así"].map(t=>`<option${it.sol?.tipo===t?" selected":""}>${t}</option>`).join("")}</select><input class="inp" data-i="${i}" data-k="solTxt" value="${esc(it.sol?.txt||"")}" placeholder="Detalle de la solución" style="margin-top:6px"></label>`:""}
   </div>`:`<dl class="oi-d">${pr?`<dt>Proveedor</dt><dd>${esc(pr.nombre)}</dd>`:""}${it.cot?`<dt>Cotización</dt><dd>${esc(it.cot)}</dd>`:""}${+it.precio>0?`<dt>Precio</dt><dd>${peso(it.precio)} + IVA ${it.iva||0} % por ${esc(it.u)}</dd>`:""}
-   ${it.oc?`<dt>${it.ocTipo==="cot"?"Soporte (cotización)":"OC"}</dt><dd>${esc(it.oc)}</dd>`:""}${it.rem?`<dt>Remisión</dt><dd>${esc(it.rem)}</dd>`:""}${it.fac?`<dt>${esc(it.facTipo||"Factura")}</dt><dd>${esc(it.fac)}</dd>`:""}${it.sol?`<dt>Solución</dt><dd>${esc(it.sol.tipo)}${it.sol.txt?": "+esc(it.sol.txt):""}</dd>`:""}</dl>`}
+   ${it.oc?`<dt>${it.ocTipo==="cot"?"Soporte (cotización)":"OC"}</dt><dd>${esc(it.oc)}</dd>`:""}${it.rem?`<dt>Remisión</dt><dd>${esc(it.rem)}</dd>`:""}${it.fac?`<dt>${esc(it.facTipo||"Factura")}</dt><dd>${esc(it.fac)}<br><span class="small">${verFac(o,it)}</span></dd>`:""}${it.sol?`<dt>Solución</dt><dd>${esc(it.sol.tipo)}${it.sol.txt?": "+esc(it.sol.txt):""}</dd>`:""}</dl>`}
   ${it.rec?`<p class="small muted" style="margin:6px 0 0">Recepción ${fecha(it.rec.fecha)} por ${esc(persona(it.rec.por))}${it.rec.estado==="nov"?`: <b style="color:var(--bad)">${esc(it.rec.nota||"")}</b>`:": completo."}</p>`:""}
   ${dueno&&!it.anulado&&!it.rec&&it.oc?`<div class="row" style="margin-top:8px"><button class="btn sm" data-rec="${i}" data-v="ok">Llegó completo</button><button class="btn sm danger" data-rec="${i}" data-v="nov">Llegó con novedad</button></div>`:""}
   ${(G||puedeEditarPedido)&&!it.anulado&&!it.oc&&activos(o).length>1?`<button class="linkbtn small" data-anit="${i}">Quitar este artículo</button>`:""}</div>`};
@@ -1065,7 +1176,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   ${acciones.length?`<div class="o-acc">${acciones.join("")}</div>`:""}
   <div id="div-p"></div>
   <h4 class="sec">Artículos</h4>${avance?`<p class="small muted" style="margin:-4px 0 8px">Avance: ${avance}</p>`:""}
-  ${G&&!["anulado","rechazado","por-aprobar","devuelto"].includes(e)?`<div class="leer"><button type="button" class="btn sm" id="cot-b">Leer cotización (PDF)</button><input type="file" id="cot-f" accept="application/pdf,.pdf" hidden><span class="muted small">Toma proveedor, número de cotización y precios; revisas antes de guardar. El archivo no se guarda.</span></div><div id="cot-r"></div>`:""}
+  ${G&&!["anulado","rechazado","por-aprobar","devuelto"].includes(e)?`<div class="leer"><button type="button" class="btn sm" id="cot-b">Leer cotización (PDF)</button><input type="file" id="cot-f" accept="application/pdf,.pdf" hidden><span class="muted small">Toma proveedor, número de cotización y precios; revisas antes de guardar. El archivo no se guarda.</span></div><div id="cot-r"></div><div class="leer"><button type="button" class="btn sm" id="fac-b">Leer factura (PDF)</button><input type="file" id="fac-f" accept="application/pdf,.pdf" hidden><span class="muted small">Toma número, fecha y valores de la factura y los compara con el pedido. Si el PDF tiene clave, la app prueba con el NIT de la empresa. El archivo no se guarda.</span></div><div id="fac-r"></div>`:""}
   ${(o.items||[]).map(itemHTML).join("")}
   ${pv.length&&(G||S.verCuentas)?`<h4 class="sec">Pago por proveedor</h4>${pv.map(n=>{const p=(o.pagos||{})[n]||{},sub=activos(o).filter(i=>i.prov===n).reduce((s,i)=>s+totItem(i),0);
    return`<div class="pago"><div class="pago-t"><b>${esc(provs().get(n)?.nombre||n)}</b><span class="muted small">${peso(sub)} con IVA${p.abonado?` · pagado ${peso(p.abonado)}${p.neto&&p.neto-p.abonado>0?" · saldo "+peso(p.neto-p.abonado):""}${p.lote?" ("+esc(p.lote)+")":""}`:""}${ctas().get(n)?" · cuenta "+esc(ctas().get(n).numero)+(ctas().get(n).banco?" "+esc(ctas().get(n).banco):""):""}</span>${G&&gruposProv(o,n).length<2&&activos(o).filter(i=>i.prov===n).every(i=>+i.precio>0)?`<button type="button" class="btn sm" data-docp="${n}">Orden de pedido al proveedor</button>`:""}</div>
@@ -1135,6 +1246,8 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   for(const i of sin3){const m=await pedir(`${artNom(n.items[i])}: artículo nuevo con menos de 3 cotizaciones`,"El procedimiento pide 3 cotizaciones para lo nuevo. ¿Por qué se compra así? (queda registrado)");if(!m)return false;n.items[i].sin3={motivo:m,por:me,fecha:hoy()}}
   if(alzas.length){const dec=await decidirAlzas(alzas,n);if(!dec)return false;
    for(const a of alzas){const it=n.items[a.i];if(dec[a.i]==="ok")it.alza={ant:+a.ant.toFixed(2),nuevo:+a.nuevo.toFixed(2),pct:+a.pct.toFixed(1),de:a.de,por:me,fecha:hoy()};else{delete it.precio;delete it.alza;it.recotizar={fecha:hoy(),por:me,ant:+a.ant.toFixed(2),cot:it.cot||""};delete it.cot}}}
+  if(facPend&&n.items.some(it=>!it.anulado&&it.fac===facPend.num))n.facs={...(n.facs||{}),[facPend.num]:facPend.d};
+  if(n.facs){for(const k of Object.keys(n.facs))if(!n.items.some(it=>!it.anulado&&it.fac===k))delete n.facs[k];if(!Object.keys(n.facs).length)delete n.facs}
   const P={...(n.pagos||{})};dlg.querySelectorAll("[data-pago]").forEach(x=>{const nit=x.dataset.pago;P[nit]=P[nit]||{};if(x.value)P[nit][x.dataset.k]=x.value;else delete P[nit][x.dataset.k]});
   for(const k of Object.keys(P))if(!P[k].estado||P[k].estado==="pend"&&!P[k].comp&&!P[k].fecha)delete P[k];if(Object.keys(P).length)n.pagos=P;else delete n.pagos},"Pedido actualizado.");
   if(avisos.length)setTimeout(()=>toast("Ojo: "+avisos.join("; "),8000),300)});
@@ -1184,6 +1297,48 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
     /* Aprender: la próxima cotización de este proveedor ya propone el mismo artículo */
     if((Object.keys(nuevo).length||borrar.length)&&S.gestion){try{const cur=DB.docs(COL.cfg).get("cot_alias")||{m:{}},m={...cur.m,...nuevo};for(const k of borrar)delete m[k];await DB.set(COL.cfg,"cot_alias",{m})}catch(e){}}}}
   catch(err){R.innerHTML=`<div class="sug">${esc(err.message||"No se pudo leer la cotización.")}</div>`}}}
+
+ /* ---------- Leer factura (PDF): comparar con el pedido, corregir y registrar ---------- */
+ let facPend=null;
+ if($("#fac-b")){$("#fac-b").onclick=()=>$("#fac-f").click();$("#fac-f").onchange=async ev=>{const f=ev.target.files[0];ev.target.value="";if(!f)return;const R=$("#fac-r");R.innerHTML='<p class="muted small">Leyendo la factura…</p>';
+  try{const r=leerFactura(await textoPDF(f),o,pdfPags),ITS=activos(o).map(it=>({it,i:o.items.indexOf(it)})),ov={};
+   const optIt=sel=>`<option value="">— No es de este pedido —</option>`+ITS.map(x=>`<option value="${x.i}"${sel===x.i?" selected":""}>${esc(artNom(x.it))} (${fmtN(x.it.cant)} ${esc(x.it.u)})</option>`).join("");
+   const pr0=r.nit?provs().get(r.nit):null;
+   R.innerHTML=`<div class="leido" id="fx-box"><b>Factura leída${r.num?": "+esc(r.num):""} · ${r.filas.length} ${r.filas.length===1?"renglón":"renglones"}.</b> Compara lo que dice la factura con el pedido. Si algo difiere, corrígelo (en la lectura o en el pedido) y registra.
+    <div class="fgrid" style="margin-top:8px"><label class="f">N.º de factura<input class="inp" id="fx-num" value="${esc(r.num||"")}"></label><span class="small muted" style="align-self:end">${esc(pr0?pr0.nombre:r.nombre||"Emisor sin identificar")} · NIT ${esc(r.nit||"—")}${r.fecha?" · "+fecha(r.fecha):""}${r.forma?" · "+esc(r.forma)+(r.vence?" (vence "+fecha(r.vence)+")":""):""}</span></div>
+    <ul class="fx-l" id="fx-enc"></ul>
+    ${r.filas.length?`<div class="scroll"><table class="cot-t"><thead><tr><th>En la factura</th><th class="n">Cant.</th><th class="n">Unitario sin IVA</th><th>IVA</th><th>Artículo del pedido</th><th>Resultado</th></tr></thead><tbody>
+     ${r.filas.map((x,k)=>`<tr><td><span class="cot-d">${esc(x.desc.slice(0,140))}${x.desc.length>140?"…":""}</span>${x.seguro?"":'<span class="warn-t small"> (revisa los valores)</span>'}</td>
+      <td class="n"><input class="inp" type="number" step="any" min="0" data-ff="${k}" data-fk="cant" value="${x.cant??""}" style="width:80px"></td>
+      <td class="n"><input class="inp" type="number" step="any" min="0" data-ff="${k}" data-fk="pu" value="${x.pu||""}" style="width:120px"></td>
+      <td><select class="inp" data-ff="${k}" data-fk="iva">${[0,5,19].map(v=>`<option value="${v}"${x.iva===v?" selected":""}>${v} %</option>`).join("")}${![0,5,19].includes(x.iva)?`<option value="${x.iva}" selected>${x.iva} %</option>`:""}</select></td>
+      <td><select class="inp" data-ff="${k}" data-fk="i">${optIt(x.i)}</select></td><td class="fx-e" data-fe="${k}"></td></tr>`).join("")}</tbody></table></div>`:'<p class="warn-t">No encontré una tabla de artículos en este PDF. Revisa que sea la factura electrónica original.</p>'}
+    <div id="fx-pie" class="small" style="margin:6px 0"></div>
+    <button type="button" class="btn sm pri" id="fx-ap">Registrar esta factura en el pedido</button></div>`;
+   const filas=()=>r.filas.map((x,k)=>{const g=c=>R.querySelector(`[data-ff="${k}"][data-fk="${c}"]`).value;return{k,i:g("i")===""?null:+g("i"),cant:g("cant")===""?null:+g("cant"),pu:+g("pu")||0,iva:+g("iva"),desc:x.desc}});
+   const calc=()=>{const rows=filas(),K=cotejarFactura({...r,num:$("#fx-num").value.trim()},rows,o,id,ov);
+    $("#fx-enc").innerHTML=K.enc.map(e=>`<li class="${e.ok?"si":"no"}">${e.ok?"✓":"⚠"} ${esc(e.t)}</li>`).join("");
+    K.lin.forEach(l=>{const c=R.querySelector(`[data-fe="${l.k}"]`),it=l.i!=null?o.items[l.i]:null;if(!c)return;
+     const mix=l.agr&&new Set(rows.filter(x=>x.i===l.i).map(x=>x.iva)).size>1;
+     const fix=it&&l.dif.some(d=>d.c==="pu"||d.c==="iva")&&!mix?(bloqueado(o,it)?`<span class="muted small">Precio bloqueado (OC o aprobación de Gerencia). Para corregirlo en el pedido usa «Solicitar cambio de precio» en el artículo ${l.i+1}, o corrige la lectura de la factura si está mal.</span>`:`<button type="button" class="linkbtn" data-fix="${l.i}">Poner el precio y el IVA de la factura en el pedido</button>`):"";
+     c.innerHTML=l.sinPar?'<span class="fx-no">⚠ Elige el artículo del pedido</span>':l.ref?`<span class="muted small">Se compara junto con el renglón ${l.ref}.</span>`:l.dif.length?l.dif.map(d=>`<span class="fx-no">⚠ ${esc(d.t)}</span>`).join("")+fix:l.agr?`<span class="fx-ok">✓ Los ${l.agr} renglones suman lo del pedido</span>`:'<span class="fx-ok">✓ Coincide con el pedido</span>'});
+    $("#fx-pie").innerHTML=K.faltan.length?`Artículos del pedido que no vienen en esta factura: ${K.faltan.map(i=>esc(artNom(i))).join(", ")}. (Es normal si el proveedor factura por partes.)`:"";
+    return K};
+   R.oninput=R.onchange=e=>{if(e.target.matches("[data-ff],#fx-num"))calc()};
+   R.onclick=e=>{const b=e.target.closest("[data-fix]");if(!b)return;const i=+b.dataset.fix,xs=filas().filter(x=>x.i===i),x=xs[0],it=o.items[i],a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fc=a?.factor||1;
+    const enUP=xs.length===1&&up&&x.cant!=null&&Math.abs(x.cant-it.cant*fc)<Math.abs(x.cant-it.cant);
+    const precio=xs.length===1?(enUP?x.pu*fc:x.pu):xs.reduce((s,y)=>s+(y.cant||0)*y.pu,0)/(+it.cant||1);
+    const q=(c,v)=>{const el=dlg.querySelector(`[data-i="${i}"][data-k="${c}"]`);if(el&&v!=null&&v!==""){el.value=v;el.dataset.r="ok"}};
+    q("pUni",+(up?precio/fc:precio).toFixed(2));q("iva",x.iva);ov[i]={precio,iva:x.iva};calc();toast("Pedido ajustado a la factura. Pulsa Guardar para confirmar el cambio.",5000)};
+   calc();
+   $("#fx-ap").onclick=async()=>{const K=calc(),num=$("#fx-num").value.trim(),as=filas().filter(x=>x.i!=null);
+    if(!num){toast("Escribe el número de la factura.");$("#fx-num").focus();return}
+    if(!as.length){toast("Asigna al menos un renglón de la factura a un artículo del pedido.");return}
+    let motivo="";if(K.issues.length){motivo=await pedir("La factura no coincide del todo con el pedido",`Diferencias: ${K.issues.join(" ")} Escribe por qué se registra así (queda guardado).`);if(!motivo)return}
+    for(const x of as){const q=(c,v)=>{const el=dlg.querySelector(`[data-i="${x.i}"][data-k="${c}"]`);if(el){el.value=v;el.dataset.r="ok"}};q("fac",num);q("facTipo","Factura electrónica")}
+    facPend={num,d:{nit:r.nit||"",cufe:r.cufe||"",fecha:r.fecha||"",forma:r.forma||"",sub:r.sub??null,iva:r.iva??null,tot:r.tot??K.tot.fac,por:me,ver:hoy(),ok:!K.issues.length,...(motivo?{motivo,dif:K.issues.slice(0,8)}:{}),its:as.map(x=>x.i)}};
+    toast(`Factura ${num} pasada a ${as.length} artículo${as.length>1?"s":""}${motivo?" con el motivo escrito":""}. Revisa los campos en verde y pulsa Guardar.`,6000)}}
+  catch(err){R.innerHTML=`<div class="sug">${esc(err.message||"No se pudo leer la factura.")}</div>`}}}
  $("#o-hist").addEventListener("toggle",async ev=>{if(!ev.target.open||ev.target.dataset.ok)return;ev.target.dataset.ok=1;
   try{const H=await DB.historial(COL.ord,id);const nom=uid=>[...S.equipo.values()].find(u=>u.id===uid)?.nombre||"—";
    ev.target.querySelector("div").innerHTML=H.length?`<ul class="hist">${H.map(h=>`<li><b>${new Date(h.fecha).toLocaleString("es-CO",{dateStyle:"short",timeStyle:"short"})}</b> ${esc(nom(h.usuario))}: ${h.accion==="creado"?"creó el pedido":h.accion==="borrado"?"borró":"cambió "+esc(Object.keys(h.despues||{}).map(k=>({aprob:"la aprobación",ger:"la aprobación de Gerencia",items:"los artículos",pagos:"el pago",anulada:"la anulación",nota:"las observaciones"})[k]||k).join(", "))}</li>`).join("")}</ul>`:"Sin cambios registrados."}
@@ -1632,8 +1787,15 @@ function enlazarHist(){const h=HS();
 let pdfP=null,pdfPos=[],pdfPags=[];
 const cargarPDF=()=>pdfP||(pdfP=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
  s.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";res(window.pdfjsLib)};s.onerror=()=>{pdfP=null;rej({message:"No se pudo cargar el lector de PDF. Revisa la conexión."})};document.head.appendChild(s)}));
+function pedirClave(msg){return new Promise(res=>{const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>Este PDF tiene clave</h3></div><div class="dlg-b"><p class="muted small" style="margin-top:0">${esc(msg)}</p><label class="f">Clave del PDF<input class="inp" id="pc-t" type="password" autocomplete="off"></label><p class="muted small">Solo sirve para abrir este archivo; no se guarda.</p></div>
+ <div class="dlg-f"><button class="btn" id="pc-no">Cancelar</button><button class="btn pri" id="pc-si">Abrir</button></div>`;let r=null;
+ $("#pc-no").onclick=()=>d.close();$("#pc-si").onclick=()=>{const v=$("#pc-t").value;if(!v){$("#pc-t").focus();return}r=v;d.close()};d.onclose=()=>res(r);d.showModal();$("#pc-t").focus()})}
+/* Abre el PDF. Si tiene clave, prueba primero con el NIT de la empresa (así vienen casi todas las facturas) y si no sirve se la pide a quien lo carga */
+async function abrirPDF(file){const L=await cargarPDF();const tk=L.getDocument({data:new Uint8Array(await file.arrayBuffer())});let n=0,canc=false;
+ tk.onPassword=async(upd,razon)=>{if(n++===0){upd(NIT_EMPRESA);return}const c=await pedirClave(razon===2?"La clave no es correcta. Escríbela de nuevo.":"Escribe la clave del PDF (casi siempre es el NIT de la empresa, sin puntos).");if(c)upd(c);else{canc=true;tk.destroy()}};
+ try{return await tk.promise}catch(e){if(canc||e?.name==="PasswordException")throw{message:"No se pudo abrir el PDF porque tiene clave."};throw e}}
 async function textoPDF(file){if(file.size>15e6)throw{message:"El PDF es muy pesado (más de 15 MB)."};const L=await cargarPDF();
- const doc=await L.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;let t="";
+ const doc=await abrirPDF(file);let t="";
  pdfPos=[];pdfPags=[];for(let i=1;i<=Math.min(doc.numPages,6);i++){const c=await(await doc.getPage(i)).getTextContent();const pg=[];for(const it of c.items){t+=it.str+(it.hasEOL?"\n":" ");if(it.str.trim())pg.push({x:it.transform[4],y:it.transform[5],w:it.width||0,s:it.str.trim()})}pdfPags.push(pg);if(i===1)pdfPos=pg}
  t=t.replace(/[ \t]+/g," ");if(t.replace(/\s/g,"").length<40)throw{message:"Este PDF parece una foto o un escaneo y no tiene texto para leer. Pide el PDF original (descargado de la DIAN o del banco) o escribe los datos a mano."};return t}
 function dvNit(n){const w=[3,7,13,17,19,23,29,37,41,43,47,53,59,67,71];const d=String(n).split("").reverse();let s=0;d.forEach((x,i)=>s+=(+x)*w[i]);const r=s%11;return r>1?11-r:r}
