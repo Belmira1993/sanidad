@@ -1336,8 +1336,8 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
     if(!as.length){toast("Asigna al menos un renglón de la factura a un artículo del pedido.");return}
     let motivo="";if(K.issues.length){motivo=await pedir("La factura no coincide del todo con el pedido",`Diferencias: ${K.issues.join(" ")} Escribe por qué se registra así (queda guardado).`);if(!motivo)return}
     for(const x of as){const q=(c,v)=>{const el=dlg.querySelector(`[data-i="${x.i}"][data-k="${c}"]`);if(el){el.value=v;el.dataset.r="ok"}};q("fac",num);q("facTipo","Factura electrónica")}
-    facPend={num,d:{nit:r.nit||"",cufe:r.cufe||"",fecha:r.fecha||"",forma:r.forma||"",sub:r.sub??null,iva:r.iva??null,tot:r.tot??K.tot.fac,por:me,ver:hoy(),ok:!K.issues.length,...(motivo?{motivo,dif:K.issues.slice(0,8)}:{}),its:as.map(x=>x.i)}};
-    toast(`Factura ${num} pasada a ${as.length} artículo${as.length>1?"s":""}${motivo?" con el motivo escrito":""}. Revisa los campos en verde y pulsa Guardar.`,6000)}}
+    facPend={num,d:{nit:r.nit||"",cufe:r.cufe||"",fecha:r.fecha||"",forma:r.forma||"",sub:r.sub??null,iva:r.iva??null,tot:r.tot??K.tot.fac,por:me,ver:hoy(),ok:!K.issues.length,...(motivo?{motivo,dif:K.issues.slice(0,8)}:{}),its:[...new Set(as.map(x=>x.i))]}};
+    const nA=new Set(as.map(x=>x.i)).size;toast(`Factura ${num} pasada a ${nA} artículo${nA>1?"s":""}${motivo?" con el motivo escrito":""}. Revisa los campos en verde y pulsa Guardar.`,6000)}}
   catch(err){R.innerHTML=`<div class="sug">${esc(err.message||"No se pudo leer la factura.")}</div>`}}}
  $("#o-hist").addEventListener("toggle",async ev=>{if(!ev.target.open||ev.target.dataset.ok)return;ev.target.dataset.ok=1;
   try{const H=await DB.historial(COL.ord,id);const nom=uid=>[...S.equipo.values()].find(u=>u.id===uid)?.nombre||"—";
