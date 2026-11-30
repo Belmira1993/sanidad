@@ -352,6 +352,7 @@ dialog.dlg.chico{width:min(460px,94vw);height:auto;max-height:90vh}
 .pg-pres{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:600}.pg-pres .inp{width:170px}.pg-sum{flex-direction:row!important;gap:18px!important;font-size:1.05rem}.pg-sum b{font-size:1.25rem}
 .warn-t{color:var(--warn)}label .hint{display:block;font-weight:400;font-size:.76rem;color:var(--ink-2);margin:1px 0 2px}.bad-t{color:var(--bad);font-weight:600}
 .pgl{display:grid;grid-template-columns:auto 1fr 150px;gap:10px 14px;align-items:start;padding:12px 4px;border-top:1px solid var(--line)}.pgl:first-child{border-top:0}.pgl.on{background:var(--surface-2,rgba(0,0,0,.03))}
+.pgl-cr{grid-column:2/-1;display:grid;grid-template-columns:190px 1fr;gap:8px 12px;align-items:end}.pgl-cr .sub{grid-column:1/-1}@media(max-width:700px){.pgl-cr{grid-column:1/-1;grid-template-columns:1fr}}
 .pgl-c{padding-top:2px}.pgl-c input{width:20px;height:20px}.pgl-t{display:flex;flex-direction:column;gap:3px;min-width:0}.pgl-t .sub{font-size:.84rem;color:var(--ink-2)}.pgl-v{margin:0}
 .mini{display:inline-flex;gap:4px;align-items:center;margin-left:10px;font-size:.8rem;white-space:nowrap}
 .pg-acc{margin-top:12px}.lote summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}.lote{margin-bottom:12px}
@@ -403,7 +404,7 @@ const soloDig=s=>String(s??"").replace(/\D/g,"");
 const fmtN=n=>new Intl.NumberFormat("es-CO").format(n);
 document.addEventListener("close",e=>{const t=toast.el;if(t&&e.target.contains(t)){const top=[...document.querySelectorAll("dialog[open]")].pop()||document.body;top.appendChild(t)}},true);
 function toast(m,ms=3400){const t=toast.el||(toast.el=$("#toast")),top=[...document.querySelectorAll("dialog[open]")].pop()||document.body;if(t.parentNode!==top)top.appendChild(t);t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",ms)}
-const S={equipo:new Map(),me:null,rol:"",gestion:false,verCuentas:false,pagos:false,sb:null,pg:{sel:new Map(),opt:new Map(),tab:"prog",lote:null},vista:"inicio",q:{prov:"",art:""},filtro:{prov:"",art:""},lim:{prov:100,art:100}};
+const S={equipo:new Map(),me:null,rol:"",gestion:false,verCuentas:false,pagos:false,sb:null,pg:{sel:new Map(),opt:new Map(),cr:new Map(),tab:"prog",lote:null},vista:"inicio",q:{prov:"",art:""},filtro:{prov:"",art:""},lim:{prov:100,art:100}};
 const COL={prov:"compras_proveedores",cta:"compras_cuentas",art:"compras_articulos",cfg:"compras_config",ord:"compras_ordenes",eva:"compras_evaluaciones",pag:"compras_pagos",his:"compras_historico"};
 const TIPOS={J:"Jurídica",N:"Natural"};
 const UNIDADES=["unidad","kg","g","bulto","litro","galón","garrafa","caneca","caja","paquete","rollo","metro","par","juego","servicio"];
@@ -600,8 +601,15 @@ const artNom=it=>it.art?(arts().get(it.art)?.nombre||it.art):(it.txt||"—");
 const peso=n=>"$"+new Intl.NumberFormat("es-CO",{maximumFractionDigits:0}).format(Math.round(n||0));
 const activos=o=>(o.items||[]).filter(i=>!i.anulado);
 const totItem=i=>(+i.cant||0)*(+i.precio||0)*(1+(+i.iva||0)/100);
-const totOrden=o=>activos(o).reduce((s,i)=>s+totItem(i),0);
-const subOrden=o=>activos(o).reduce((s,i)=>s+(+i.cant||0)*(+i.precio||0),0);
+/* Flete: la cotización lo trae aparte; se paga al mismo proveedor, entra al total del pedido y cuenta para el tope de Gerencia. o.fletes[NIT]={v (sin IVA), iva, cot} */
+const FLETE_RE=/\b(fletes?|transporte|acarreo|env[ií]os?|domicilios?|entregas?|despacho|porte|reparto|log[ií]stica|mensajer[ií]a|courier)\b/i;
+const fleteDe=(o,nit)=>{const f=(o.fletes||{})[nit];return f&&+f.v>0&&activos(o).some(i=>i.prov===nit)?{v:+f.v,iva:+f.iva||0,cot:f.cot||""}:null};
+const fleteNits=o=>Object.keys(o.fletes||{}).filter(n=>fleteDe(o,n));
+const fleteSub=o=>fleteNits(o).reduce((s,n)=>s+fleteDe(o,n).v,0);
+const fleteTot=o=>fleteNits(o).reduce((s,n)=>{const f=fleteDe(o,n);return s+f.v*(1+f.iva/100)},0);
+const fleteBloq=o=>S.rol!=="admin"&&!!(o.ger?.ok&&!o.legado);
+const totOrden=o=>activos(o).reduce((s,i)=>s+totItem(i),0)+fleteTot(o);
+const subOrden=o=>activos(o).reduce((s,i)=>s+(+i.cant||0)*(+i.precio||0),0)+fleteSub(o);
 /* Estado automático según los datos ingresados (pedido de Laura). Solo aprobación, recepción y novedad se marcan a mano. */
 function estado(o){if(o.anulada)return"anulado";if(o.dev)return"devuelto";const it=activos(o);
  if(o.aprob&&o.aprob.ok===false)return"rechazado";if(!o.aprob?.ok)return"por-aprobar";
@@ -757,12 +765,13 @@ function proponerArticulos(r,o,op={}){const AL=DB.docs(COL.cfg).get("cot_alias")
  /* Proponer artículo del pedido para cada renglón (lo aprendido primero) */
  /* Puntaje: lo aprendido (clave nueva 3, clave antigua 1), palabras del nombre (0 a 1) y cantidad igual a la del pedido (+1,5; también en kg u otra unidad de precio) */
  const its=activos(o).filter(it=>!op.prov||!activos(o).some(j=>j.prov===op.prov)||it.prov===op.prov).map(it=>{const a=it.art?arts().get(it.art):null;return{it,i:o.items.indexOf(it),n:norm(artNom(it)),tk:norm(artNom(it)).split(" ").filter(w=>w.length>2&&!/^\d+$/.test(w)),qs:[+it.cant,a?.factor>0?+it.cant*a.factor:null].filter(v=>v>0)}});
- const pares=[];r.filas.forEach((f,fi)=>{const nd=norm(f.desc),cd=nd.replace(/ /g,""),al=r.prov&&AL[r.prov+"|"+claveDesc(f.desc)],alv=r.prov&&AL[r.prov+"|"+claveVieja(f.desc)];
+ const hayFl=its.some(x=>FLETE_RE.test(x.n));if(!hayFl)r.filas.forEach(f=>{if(FLETE_RE.test(f.desc||""))f.i="F"});
+ const pares=[];r.filas.forEach((f,fi)=>{if(f.i==="F")return;const nd=norm(f.desc),cd=nd.replace(/ /g,""),al=r.prov&&AL[r.prov+"|"+claveDesc(f.desc)],alv=r.prov&&AL[r.prov+"|"+claveVieja(f.desc)];
   for(const x of its){let s=al?(al===x.n?3:0):(alv&&alv===x.n?1:0);if(x.tk.length)s+=x.tk.filter(w=>nd.split(" ").includes(w)||cd.includes(w)).length/x.tk.length;if(op.sinPrecio===false){const nn=x.n.split(" ").filter(w=>/^\d+$/.test(w));if(nn.length)s+=.6*nn.filter(w=>new RegExp("(^|[^0-9])"+w+"(?![0-9])").test(nd)).length/nn.length}
    if(f.cant>0&&x.qs.some(q=>Math.abs(q-f.cant)<=Math.max(.01,q*.005)))s+=1.5;if(s>=.5)pares.push({fi,i:x.i,s})}});
  pares.sort((a,b)=>b.s-a.s);const usF=new Set(),usI=new Set();for(const p of pares){if(usF.has(p.fi)||usI.has(p.i))continue;usF.add(p.fi);usI.add(p.i);r.filas[p.fi].i=p.i}
  /* Si queda un solo renglón y un solo artículo sin pareja, se proponen juntos */
- const fl=r.filas.map((f,fi)=>fi).filter(fi=>!usF.has(fi)),il=its.filter(x=>!usI.has(x.i)&&(op.sinPrecio===false||!(+x.it.precio>0)));if(fl.length===1&&il.length===1)r.filas[fl[0]].i=il[0].i
+ const fl=r.filas.map((f,fi)=>fi).filter(fi=>!usF.has(fi)&&r.filas[fi].i!=="F"),il=its.filter(x=>!usI.has(x.i)&&(op.sinPrecio===false||!(+x.it.precio>0)));if(fl.length===1&&il.length===1)r.filas[fl[0]].i=il[0].i
  /* Factura: si quedan renglones sin artículo, se agrupan en el artículo cuyo valor coincide con la suma (por ejemplo «1 global») */
  if(op.agrupar){const U=r.filas.filter(f=>f.i==null);if(U.length&&its.length){const val=x=>(+x.it.cant||0)*(+x.it.precio||0),suma=ii=>r.filas.filter(f=>f.i===ii||(f.i==null)).reduce((s,f)=>s+(+f.sub||0),0);
   const x=its.find(x=>val(x)>0&&Math.abs(r.filas.filter(f=>f.i===x.i).reduce((s,f)=>s+(+f.sub||0),0)+U.reduce((s,f)=>s+(+f.sub||0),0)-val(x))<=100)||(its.length===1?its[0]:null);
@@ -839,9 +848,9 @@ function cotejarFactura(r,rows,o,id,ov={}){
   const c=Object.entries(x.facs||{}).find(([k,d])=>(r.cufe&&d.cufe===r.cufe)||(r.nit&&d.nit===r.nit&&anum(k)===num));
   if(c||(num&&r.nit&&activos(x).some(i=>i.prov===r.nit&&anum(i.fac)===num)))dup.push(oid)}
  ok(!dup.length,dup.length?`Esta factura ya está registrada en ${dup.join(", ")}.`:"No está registrada en otro pedido.");
- const T=100,G=new Map(),L=rows.map((x,k)=>({k,i:x.i,dif:[],ped:null,sinPar:!(x.i!=null&&o.items[x.i])}));
+ const T=100,G=new Map(),L=rows.map((x,k)=>({k,i:x.i,dif:[],ped:null,sinPar:!(x.i==="F"||(x.i!=null&&o.items[x.i]))}));
  let sumF=0,sumP=0,sumSub=0;
- rows.forEach((x,k)=>{sumSub+=(+x.cant||0)*(+x.pu||0);if(!L[k].sinPar){if(!G.has(x.i))G.set(x.i,[]);G.get(x.i).push(x)}});
+ rows.forEach((x,k)=>{sumSub+=(+x.cant||0)*(+x.pu||0);if(!L[k].sinPar&&x.i!=="F"){if(!G.has(x.i))G.set(x.i,[]);G.get(x.i).push(x)}});
  for(const[i,xs]of G){const it=o.items[i],a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fac=a?.factor||1,l0=L[xs[0].k];
   const precio=ov[i]?.precio!=null?ov[i].precio:+it.precio||0,iva=ov[i]?.iva!=null?ov[i].iva:+it.iva||0,sub=v=>(+v.cant||0)*(+v.pu||0);
   if(xs.length===1){const x=xs[0],enUP=up&&x.cant!=null&&Math.abs(x.cant-it.cant*fac)<Math.abs(x.cant-it.cant),uni=enUP?a.unidadPrecio:it.u,eq=enUP?it.cant*fac:+it.cant,ep=enUP?precio/fac:precio;
@@ -860,6 +869,16 @@ function cotejarFactura(r,rows,o,id,ov={}){
    else if(Math.abs(sf-sp)>T)l0.dif.push({c:"pu",t:`Valor: los ${xs.length} renglones suman ${pesoD(sf)} sin IVA y el pedido tiene ${pesoD(sp)} (${sf>sp?"+":"−"}${pesoD(Math.abs(sf-sp))}).`});
    if(Math.abs(ivf-ivp)>T)l0.dif.push({c:"iva",t:`IVA: los renglones suman ${pesoD(ivf)} y el pedido ${pesoD(ivp)} (${iva} %).`});
    sumF+=sf+ivf;sumP+=sp+ivp}}
+ /* Flete: lo que dice la factura contra el flete del pedido */
+ {const FR=rows.filter(x=>x.i==="F"),nf=r.nit||nitsP[0],fp=ov.F?{v:ov.F.v,iva:ov.F.iva}:fleteDe(o,nf),tp=fp?fp.v*(1+fp.iva/100):0;
+  if(FR.length){const sf=FR.reduce((s,x)=>s+(+x.cant||1)*(+x.pu||0),0),ivf=FR.reduce((s,x)=>s+(+x.cant||1)*(+x.pu||0)*(+x.iva||0)/100,0),l0=L[FR[0].k];
+   l0.fl=true;if(FR.length>1)l0.agr=FR.length;FR.slice(1).forEach(x=>L[x.k].ref=FR[0].k+1);l0.ped={sub:fp?fp.v:0,iva:fp?fp.v*fp.iva/100:0,n:FR.length};
+   if(!fp)l0.dif.push({c:"fl",t:`Flete: la factura trae ${pesoD(sf)} sin IVA y el pedido no tiene flete.`});
+   else{if(Math.abs(sf-fp.v)>T)l0.dif.push({c:"fl",t:`Flete: la factura trae ${pesoD(sf)} sin IVA y el pedido ${pesoD(fp.v)}.`});
+    if(Math.abs(ivf-fp.v*fp.iva/100)>T)l0.dif.push({c:"fl",t:`IVA del flete: la factura trae ${pesoD(ivf)} y el pedido ${pesoD(fp.v*fp.iva/100)} (${fp.iva} %).`})}
+   sumF+=sf+ivf}
+  else if(fp&&asig.length)ok(false,`El pedido tiene un flete de ${peso(tp)} que no viene en esta factura.`);
+  sumP+=tp}
  const sinPar=L.filter(l=>l.sinPar).length;
  if(sinPar)ok(false,`${sinPar===1?"Un renglón de la factura no tiene":sinPar+" renglones de la factura no tienen"} artículo del pedido.`);
  if(r.tot!=null&&r.sub!=null&&r.iva!=null)ok(Math.abs(r.sub+r.iva-r.tot)<=T,Math.abs(r.sub+r.iva-r.tot)<=T?"Las cuentas de la factura cuadran (subtotal + IVA = total).":`Las cuentas de la factura no cuadran: ${peso(r.sub)} + ${peso(r.iva)} no da ${peso(r.tot)}. Revisa la lectura.`);
@@ -877,9 +896,9 @@ function gruposProv(o,nit){const M=new Map();for(const it of activos(o).filter(i
 function docProveedor(id,o,nit,g){const E=empresa(),p=provs().get(nit)||{nombre:nit},G=gruposProv(o,nit),its=g!=null&&G[g]?G[g].its:activos(o).filter(i=>i.prov===nit);
  const k=[...new Set(activos(o).map(i=>i.prov).filter(Boolean))].indexOf(nit);const num=id+(k>0?"-"+String.fromCharCode(65+k):"")+(g!=null&&G.length>1?"-"+(g+1):"");
  const cc=centros().find(c=>c.id===o.cc)||{};const cots=[...new Set(its.map(i=>i.cot).filter(Boolean))],ocs=[...new Set(its.filter(i=>i.ocTipo!=="cot").map(i=>i.oc).filter(Boolean))],cotC=[...new Set(its.filter(i=>i.ocTipo==="cot").map(i=>i.oc).filter(Boolean))];
- let sub=0,iva=0;const filas=its.map(it=>{const a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad;const fac=up?a.factor:1;
+ let sub=0,iva=0;const flD=(g==null||g===0)?fleteDe(o,nit):null;const filas=its.map(it=>{const a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad;const fac=up?a.factor:1;
   const q=+(it.cant*fac).toFixed(3),u=up?a.unidadPrecio:it.u,pu=(+it.precio||0)/fac,st=q*pu,iv=st*(+it.iva||0)/100;sub+=st;iva+=iv;
-  return`<tr><td>${esc(artNom(it))}${it.nota?`<br><small>${esc(it.nota)}</small>`:""}${up?`<br><small>Pedido: ${fmtN(it.cant)} ${esc(it.u)}</small>`:""}</td><td class="n">${fmtN(q)}</td><td>${esc(u)}</td><td class="n">${"$"+new Intl.NumberFormat("es-CO",{maximumFractionDigits:2}).format(pu)}</td><td class="n">${it.iva||0} %</td><td class="n">${peso(st+iv)}</td></tr>`}).join("");
+  return`<tr><td>${esc(artNom(it))}${it.nota?`<br><small>${esc(it.nota)}</small>`:""}${up?`<br><small>Pedido: ${fmtN(it.cant)} ${esc(it.u)}</small>`:""}</td><td class="n">${fmtN(q)}</td><td>${esc(u)}</td><td class="n">${"$"+new Intl.NumberFormat("es-CO",{maximumFractionDigits:2}).format(pu)}</td><td class="n">${it.iva||0} %</td><td class="n">${peso(st+iv)}</td></tr>`}).join("")+(flD?(sub+=flD.v,iva+=flD.v*flD.iva/100,`<tr><td>Flete${flD.cot?`<br><small>Según su cotización ${esc(flD.cot)}</small>`:""}</td><td class="n">1</td><td>Servicio</td><td class="n">${pesoD(flD.v)}</td><td class="n">${flD.iva} %</td><td class="n">${peso(flD.v*(1+flD.iva/100))}</td></tr>`):"");
  const lg=document.querySelector(".logo-claro")?.src||new URL("logo.svg",location.href).href;
  return`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Orden de pedido ${num}</title><style>
  body{font:13px/1.45 Calibri,Carlito,Arial,sans-serif;color:#1E2B38;margin:28px;max-width:820px}h1{font-size:20px;color:#2D4E7F;margin:0}table{border-collapse:collapse;width:100%;margin-top:14px}
@@ -1178,10 +1197,13 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   <h4 class="sec">Artículos</h4>${avance?`<p class="small muted" style="margin:-4px 0 8px">Avance: ${avance}</p>`:""}
   ${G&&!["anulado","rechazado","por-aprobar","devuelto"].includes(e)?`<div class="leer"><button type="button" class="btn sm" id="cot-b">Leer cotización (PDF)</button><input type="file" id="cot-f" accept="application/pdf,.pdf" hidden><span class="muted small">Toma proveedor, número de cotización y precios; revisas antes de guardar. El archivo no se guarda.</span></div><div id="cot-r"></div><div class="leer"><button type="button" class="btn sm" id="fac-b">Leer factura (PDF)</button><input type="file" id="fac-f" accept="application/pdf,.pdf" hidden><span class="muted small">Toma número, fecha y valores de la factura y los compara con el pedido. Si el PDF tiene clave, la app prueba con el NIT de la empresa. El archivo no se guarda.</span></div><div id="fac-r"></div>`:""}
   ${(o.items||[]).map(itemHTML).join("")}
-  ${pv.length&&(G||S.verCuentas)?`<h4 class="sec">Pago por proveedor</h4>${pv.map(n=>{const p=(o.pagos||{})[n]||{},sub=activos(o).filter(i=>i.prov===n).reduce((s,i)=>s+totItem(i),0);
+  ${pv.length&&(G||S.verCuentas)?`<h4 class="sec">Pago por proveedor</h4>${pv.map(n=>{const p=(o.pagos||{})[n]||{},fl=(o.fletes||{})[n],sub=activos(o).filter(i=>i.prov===n).reduce((s,i)=>s+totItem(i),0)+(fleteDe(o,n)?fleteDe(o,n).v*(1+fleteDe(o,n).iva/100):0);
    return`<div class="pago"><div class="pago-t"><b>${esc(provs().get(n)?.nombre||n)}</b><span class="muted small">${peso(sub)} con IVA${p.abonado?` · pagado ${peso(p.abonado)}${p.neto&&p.neto-p.abonado>0?" · saldo "+peso(p.neto-p.abonado):""}${p.lote?" ("+esc(p.lote)+")":""}`:""}${ctas().get(n)?" · cuenta "+esc(ctas().get(n).numero)+(ctas().get(n).banco?" "+esc(ctas().get(n).banco):""):""}</span>${G&&gruposProv(o,n).length<2&&activos(o).filter(i=>i.prov===n).every(i=>+i.precio>0)?`<button type="button" class="btn sm" data-docp="${n}">Orden de pedido al proveedor</button>`:""}</div>
    ${(gp=>activos(o).filter(i=>i.prov===n).length>1||gp.length>1?`<div class="pv-des">${gp.map((g,gi)=>`<div class="pv-g"><div class="pv-gt"><b>${esc(g.k)}</b><span class="muted small">${peso(g.sub)} con IVA</span>${G&&gp.length>1&&g.its.every(i=>+i.precio>0)?`<button type="button" class="btn sm" data-docp="${n}" data-g="${gi}">Orden de pedido</button>`:""}</div>
     ${g.its.map(it=>`<div class="pv-i"><span>${esc(artNom(it))} · ${fmtN(it.cant)} ${esc(it.u||"")}</span><span class="muted small">${+it.precio>0?peso(totItem(it)):"sin precio"} · ${esc(estItem(o,it)[1].toLowerCase())}</span></div>`).join("")}</div>`).join("")}</div>`:"")(gruposProv(o,n))}
+   ${G||fl?`<div class="fgrid fl-b"><label class="f">Flete (sin IVA)<input class="inp" type="number" min="0" step="any" data-fl="${n}" data-k="v" value="${fl?.v||""}" placeholder="Si la cotización trae flete aparte"${!G||fleteBloq(o)?" disabled":""}></label>
+    <label class="f">IVA del flete<select class="inp" data-fl="${n}" data-k="iva"${!G||fleteBloq(o)?" disabled":""}>${[0,19].map(v=>`<option value="${v}"${+(fl?.iva||0)===v?" selected":""}>${v} %</option>`).join("")}</select></label>
+    <span class="muted small" style="align-self:end">${fleteBloq(o)?"Gerencia ya aprobó este pedido: para cambiar el flete se necesita a Gerencia. ":""}El flete se paga a este proveedor, se suma al total del pedido y cuenta para el tope de Gerencia.</span></div>`:""}
    ${G?`<div class="fgrid"><label class="f">Estado<select class="inp" data-pago="${n}" data-k="estado">${[["pend","Pendiente"],["credito","A crédito"],["parcial","Abonado"],["pagado","Pagado"]].map(([v,t])=>`<option value="${v}"${(p.estado||"pend")===v?" selected":""}>${t}</option>`).join("")}</select></label>
     <label class="f">Comprobante<input class="inp" data-pago="${n}" data-k="comp" value="${esc(p.comp||"")}"></label><label class="f">Fecha de pago o vencimiento<input class="inp" type="date" data-pago="${n}" data-k="fecha" value="${esc(p.fecha||"")}"></label></div>`
    :`<p class="small" style="margin:4px 0">${{pagado:"Pagado",credito:"A crédito"}[p.estado]||"Pendiente"}${p.comp?" · "+esc(p.comp):""}${p.fecha?" · "+fecha(p.fecha):""}</p>`}</div>`}).join("")}`:""}
@@ -1249,7 +1271,13 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   if(facPend&&n.items.some(it=>!it.anulado&&it.fac===facPend.num))n.facs={...(n.facs||{}),[facPend.num]:facPend.d};
   if(n.facs){for(const k of Object.keys(n.facs))if(!n.items.some(it=>!it.anulado&&it.fac===k))delete n.facs[k];if(!Object.keys(n.facs).length)delete n.facs}
   const P={...(n.pagos||{})};dlg.querySelectorAll("[data-pago]").forEach(x=>{const nit=x.dataset.pago;P[nit]=P[nit]||{};if(x.value)P[nit][x.dataset.k]=x.value;else delete P[nit][x.dataset.k]});
-  for(const k of Object.keys(P))if(!P[k].estado||P[k].estado==="pend"&&!P[k].comp&&!P[k].fecha)delete P[k];if(Object.keys(P).length)n.pagos=P;else delete n.pagos},"Pedido actualizado.");
+  for(const k of Object.keys(P))if(!P[k].estado||P[k].estado==="pend"&&!P[k].comp&&!P[k].fecha)delete P[k];if(Object.keys(P).length)n.pagos=P;else delete n.pagos;
+  /* Fletes: lo escrito en pantalla, más lo que se pasó desde la cotización o la factura */
+  if(dlg.querySelector("[data-fl]:not([disabled])")||Object.keys(flPend).length){const F={...(n.fletes||{})};
+   dlg.querySelectorAll("[data-fl]:not([disabled])").forEach(x=>{const nit=x.dataset.fl;F[nit]=F[nit]||{};if(x.dataset.k==="v"){const v=+String(x.value||"").replace(",",".");if(v>0)F[nit].v=Math.round(v*100)/100;else delete F[nit].v}else F[nit].iva=+x.value||0});
+   for(const[nit,f]of Object.entries(flPend))F[nit]={...(F[nit]||{}),...f};
+   for(const k of Object.keys(F))if(!(F[k].v>0)||!n.items.some(it=>!it.anulado&&it.prov===k))delete F[k];
+   if(Object.keys(F).length)n.fletes=F;else delete n.fletes}},"Pedido actualizado.");
   if(avisos.length)setTimeout(()=>toast("Ojo: "+avisos.join("; "),8000),300)});
  dlg.querySelectorAll('[data-k="artTxt"]').forEach(inp=>{const b=dlg.querySelector(`[data-newart="${inp.dataset.i}"]`);if(!b)return;
   const ver=()=>{const v=inp.value.trim().replace(/\s+/g," ");const ok=/·\s*A\d+\s*$/.test(v)&&arts().has((v.match(/(A\d+)\s*$/)||[])[1]);b.hidden=!S.gestion||!v||ok;b.textContent=`Crear artículo «${v}»`};
@@ -1269,9 +1297,11 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
  if($("#o-pdf"))$("#o-pdf").onclick=()=>abrirDoc(docSolicitud(id,ords().get(id)||o),"Pedido "+id);
  dlg.querySelectorAll("[data-docp]").forEach(b=>b.onclick=()=>abrirDoc(docProveedor(id,ords().get(id),b.dataset.docp,b.dataset.g!=null?+b.dataset.g:null),"Orden de pedido "+id));
  if($("#o-xls"))$("#o-xls").onclick=ev=>guardando(ev.target,()=>exportarPedido(id,ords().get(id)||o));
+ const flPend={};
+ const flPon=(nit,v,iva,cot)=>{flPend[nit]={v:Math.round(v*100)/100,iva:iva===19?19:0,...(cot?{cot}:{})};const a=dlg.querySelector(`[data-fl="${nit}"][data-k="v"]`),b=dlg.querySelector(`[data-fl="${nit}"][data-k="iva"]`);if(a&&!a.disabled){a.value=flPend[nit].v;a.dataset.r="ok"}if(b&&!b.disabled){b.value=flPend[nit].iva;b.dataset.r="ok"}};
  if($("#cot-b")){$("#cot-b").onclick=()=>$("#cot-f").click();$("#cot-f").onchange=async ev=>{const f=ev.target.files[0];ev.target.value="";if(!f)return;const R=$("#cot-r");R.innerHTML='<p class="muted small">Leyendo la cotización…</p>';
   try{const r=leerCotizacion(await textoPDF(f),o,pdfPags);const ITS=activos(o).map(it=>({it,i:o.items.indexOf(it)}));
-   const optIt=sel=>`<option value="">— No es de este pedido —</option>`+ITS.map(x=>`<option value="${x.i}"${sel===x.i?" selected":""}>${esc(artNom(x.it))} (${fmtN(x.it.cant)} ${esc(x.it.u)})</option>`).join("");
+   const optIt=sel=>`<option value="">— No es de este pedido —</option><option value="F"${sel==="F"?" selected":""}>Flete (se suma al pedido)</option>`+ITS.map(x=>`<option value="${x.i}"${sel===x.i?" selected":""}>${esc(artNom(x.it))} (${fmtN(x.it.cant)} ${esc(x.it.u)})</option>`).join("");
    const pr0=r.prov?provs().get(r.prov):null;
    R.innerHTML=`<div class="leido${r.filas.some(x=>x.i!=null)?" ok":""}"><b>Cotización leída: ${r.filas.length} ${r.filas.length===1?"renglón":"renglones"}.</b> Revisa a qué artículo del pedido corresponde cada uno y el precio; luego pasa los datos.
     <div class="fgrid" style="margin-top:8px"><label class="f">Proveedor<input class="inp" id="cr-prov" list="provs-l" value="${pr0?esc(pr0.nombre+" · "+r.prov):""}" placeholder="Escribe y elige"></label><label class="f">N.º de cotización<input class="inp" id="cr-cot" value="${esc(r.cot||"")}"></label></div>
@@ -1284,8 +1314,10 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
     ${r.filas.length?'<button type="button" class="btn sm pri" id="cot-ap">Pasar estos datos al pedido</button>':""}</div>`;
    if($("#cot-ap"))$("#cot-ap").onclick=async()=>{const pv=$("#cr-prov").value.trim(),nit=(pv.match(/·\s*(\d+)\s*$/)||[])[1]||(provs().has(pv.replace(/\D/g,""))?pv.replace(/\D/g,""):""),cot=$("#cr-cot").value.trim();
     if(pv&&!nit){toast("Elige el proveedor de la lista.");return}
-    const val=(k,c)=>R.querySelector(`[data-cf="${k}"][data-ck="${c}"]`).value;let n=0;const nuevo={},borrar=[];
-    r.filas.forEach((x,k)=>{const iv=val(k,"i");if(iv==="")return;const i=+iv,it=o.items[i],pu=+val(k,"pu"),iva=+val(k,"iva");
+    const val=(k,c)=>R.querySelector(`[data-cf="${k}"][data-ck="${c}"]`).value;let n=0;const nuevo={},borrar=[],nuevoFl=[];
+    r.filas.forEach((x,k)=>{const iv=val(k,"i");if(iv==="")return;
+     if(iv==="F"){if(!nit){toast("Elige el proveedor para pasar el flete.");return}const pf=+val(k,"pu"),cf=x.cant>0?x.cant:1;if(pf>0){flPon(nit,pf*cf,+val(k,"iva"),cot);n++;nuevoFl.push(nit)}return}
+     const i=+iv,it=o.items[i],pu=+val(k,"pu"),iva=+val(k,"iva");
      const q=(c,v)=>{const el=dlg.querySelector(`[data-i="${i}"][data-k="${c}"]`);if(el&&v!=null&&v!==""){el.value=v;el.dataset.r="ok"}};
      const a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fac=a?.factor||1;
      /* Si la cotización viene en la unidad de precio (kg, caja…), el unitario ya está en esa unidad */
@@ -1302,7 +1334,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
  let facPend=null;
  if($("#fac-b")){$("#fac-b").onclick=()=>$("#fac-f").click();$("#fac-f").onchange=async ev=>{const f=ev.target.files[0];ev.target.value="";if(!f)return;const R=$("#fac-r");R.innerHTML='<p class="muted small">Leyendo la factura…</p>';
   try{const r=leerFactura(await textoPDF(f),o,pdfPags),ITS=activos(o).map(it=>({it,i:o.items.indexOf(it)})),ov={};
-   const optIt=sel=>`<option value="">— No es de este pedido —</option>`+ITS.map(x=>`<option value="${x.i}"${sel===x.i?" selected":""}>${esc(artNom(x.it))} (${fmtN(x.it.cant)} ${esc(x.it.u)})</option>`).join("");
+   const optIt=sel=>`<option value="">— No es de este pedido —</option><option value="F"${sel==="F"?" selected":""}>Flete (se suma al pedido)</option>`+ITS.map(x=>`<option value="${x.i}"${sel===x.i?" selected":""}>${esc(artNom(x.it))} (${fmtN(x.it.cant)} ${esc(x.it.u)})</option>`).join("");
    const pr0=r.nit?provs().get(r.nit):null;
    R.innerHTML=`<div class="leido" id="fx-box"><b>Factura leída${r.num?": "+esc(r.num):""} · ${r.filas.length} ${r.filas.length===1?"renglón":"renglones"}.</b> Compara lo que dice la factura con el pedido. Si algo difiere, corrígelo (en la lectura o en el pedido) y registra.
     <div class="fgrid" style="margin-top:8px"><label class="f">N.º de factura<input class="inp" id="fx-num" value="${esc(r.num||"")}"></label><span class="small muted" style="align-self:end">${esc(pr0?pr0.nombre:r.nombre||"Emisor sin identificar")} · NIT ${esc(r.nit||"—")}${r.fecha?" · "+fecha(r.fecha):""}${r.forma?" · "+esc(r.forma)+(r.vence?" (vence "+fecha(r.vence)+")":""):""}</span></div>
@@ -1315,23 +1347,26 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
       <td><select class="inp" data-ff="${k}" data-fk="i">${optIt(x.i)}</select></td><td class="fx-e" data-fe="${k}"></td></tr>`).join("")}</tbody></table></div>`:'<p class="warn-t">No encontré una tabla de artículos en este PDF. Revisa que sea la factura electrónica original.</p>'}
     <div id="fx-pie" class="small" style="margin:6px 0"></div>
     <button type="button" class="btn sm pri" id="fx-ap">Registrar esta factura en el pedido</button></div>`;
-   const filas=()=>r.filas.map((x,k)=>{const g=c=>R.querySelector(`[data-ff="${k}"][data-fk="${c}"]`).value;return{k,i:g("i")===""?null:+g("i"),cant:g("cant")===""?null:+g("cant"),pu:+g("pu")||0,iva:+g("iva"),desc:x.desc}});
+   const filas=()=>r.filas.map((x,k)=>{const g=c=>R.querySelector(`[data-ff="${k}"][data-fk="${c}"]`).value;return{k,i:g("i")===""?null:g("i")==="F"?"F":+g("i"),cant:g("cant")===""?null:+g("cant"),pu:+g("pu")||0,iva:+g("iva"),desc:x.desc}});
    const calc=()=>{const rows=filas(),K=cotejarFactura({...r,num:$("#fx-num").value.trim()},rows,o,id,ov);
     $("#fx-enc").innerHTML=K.enc.map(e=>`<li class="${e.ok?"si":"no"}">${e.ok?"✓":"⚠"} ${esc(e.t)}</li>`).join("");
     K.lin.forEach(l=>{const c=R.querySelector(`[data-fe="${l.k}"]`),it=l.i!=null?o.items[l.i]:null;if(!c)return;
      const mix=l.agr&&new Set(rows.filter(x=>x.i===l.i).map(x=>x.iva)).size>1;
      const fix=it&&l.dif.some(d=>d.c==="pu"||d.c==="iva")&&!mix?(bloqueado(o,it)?`<span class="muted small">Precio bloqueado (OC o aprobación de Gerencia). Para corregirlo en el pedido usa «Solicitar cambio de precio» en el artículo ${l.i+1}, o corrige la lectura de la factura si está mal.</span>`:`<button type="button" class="linkbtn" data-fix="${l.i}">Poner el precio y el IVA de la factura en el pedido</button>`):"";
-     c.innerHTML=l.sinPar?'<span class="fx-no">⚠ Elige el artículo del pedido</span>':l.ref?`<span class="muted small">Se compara junto con el renglón ${l.ref}.</span>`:l.dif.length?l.dif.map(d=>`<span class="fx-no">⚠ ${esc(d.t)}</span>`).join("")+fix:l.agr?`<span class="fx-ok">✓ Los ${l.agr} renglones suman lo del pedido</span>`:'<span class="fx-ok">✓ Coincide con el pedido</span>'});
+     const fixF=l.fl&&l.dif.some(d=>d.c==="fl")?(fleteBloq(o)?'<span class="muted small">Gerencia ya aprobó este pedido: el flete lo cambia Gerencia.</span>':`<button type="button" class="linkbtn" data-fixf="1">Poner el flete de la factura en el pedido</button>`):"";
+     c.innerHTML=l.sinPar?'<span class="fx-no">⚠ Elige el artículo del pedido</span>':l.ref?`<span class="muted small">Se compara junto con el renglón ${l.ref}.</span>`:l.dif.length?l.dif.map(d=>`<span class="fx-no">⚠ ${esc(d.t)}</span>`).join("")+fix+fixF:l.agr?`<span class="fx-ok">✓ Los ${l.agr} renglones suman lo del pedido</span>`:'<span class="fx-ok">✓ Coincide con el pedido</span>'});
     $("#fx-pie").innerHTML=K.faltan.length?`Artículos del pedido que no vienen en esta factura: ${K.faltan.map(i=>esc(artNom(i))).join(", ")}. (Es normal si el proveedor factura por partes.)`:"";
     return K};
    R.oninput=R.onchange=e=>{if(e.target.matches("[data-ff],#fx-num"))calc()};
-   R.onclick=e=>{const b=e.target.closest("[data-fix]");if(!b)return;const i=+b.dataset.fix,xs=filas().filter(x=>x.i===i),x=xs[0],it=o.items[i],a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fc=a?.factor||1;
+   R.onclick=e=>{const bf=e.target.closest("[data-fixf]");
+    if(bf){const xs=filas().filter(x=>x.i==="F"),nit=r.nit||activos(o).map(i=>i.prov).find(Boolean);if(!xs.length||!nit)return;const v=xs.reduce((s,x)=>s+(+x.cant||1)*x.pu,0);flPon(nit,v,xs[0].iva,"");ov.F={v:flPend[nit].v,iva:flPend[nit].iva};calc();toast("Flete del pedido ajustado a la factura. Pulsa Guardar para confirmar el cambio.",5000);return}
+    const b=e.target.closest("[data-fix]");if(!b)return;const i=+b.dataset.fix,xs=filas().filter(x=>x.i===i),x=xs[0],it=o.items[i],a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fc=a?.factor||1;
     const enUP=xs.length===1&&up&&x.cant!=null&&Math.abs(x.cant-it.cant*fc)<Math.abs(x.cant-it.cant);
     const precio=xs.length===1?(enUP?x.pu*fc:x.pu):xs.reduce((s,y)=>s+(y.cant||0)*y.pu,0)/(+it.cant||1);
     const q=(c,v)=>{const el=dlg.querySelector(`[data-i="${i}"][data-k="${c}"]`);if(el&&v!=null&&v!==""){el.value=v;el.dataset.r="ok"}};
     q("pUni",+(up?precio/fc:precio).toFixed(2));q("iva",x.iva);ov[i]={precio,iva:x.iva};calc();toast("Pedido ajustado a la factura. Pulsa Guardar para confirmar el cambio.",5000)};
    calc();
-   $("#fx-ap").onclick=async()=>{const K=calc(),num=$("#fx-num").value.trim(),as=filas().filter(x=>x.i!=null);
+   $("#fx-ap").onclick=async()=>{const K=calc(),num=$("#fx-num").value.trim(),as=filas().filter(x=>x.i!=null&&x.i!=="F");
     if(!num){toast("Escribe el número de la factura.");$("#fx-num").focus();return}
     if(!as.length){toast("Asigna al menos un renglón de la factura a un artículo del pedido.");return}
     let motivo="";if(K.issues.length){motivo=await pedir("La factura no coincide del todo con el pedido",`Diferencias: ${K.issues.join(" ")} Escribe por qué se registra así (queda guardado).`);if(!motivo)return}
@@ -1419,6 +1454,7 @@ const conceptoDe=(it,oid)=>it.ret||sugerirConcepto(it,oid)[0];
 function liquidar(o,nit,opt={},oid){const cfg=retCfg(),p=provs().get(nit)||{},its=activos(o).filter(i=>i.prov===nit);
  const decl=p.declarante!=="no",exento=p.autorret==="si"||p.simple==="si",G=new Map();let sub=0,iva=0;
  for(const i of its){const s=(+i.cant||0)*(+i.precio||0);sub+=s;iva+=s*(+i.iva||0)/100;const k=conceptoDe(i,oid);G.set(k,(G.get(k)||0)+s)}
+ const fl=fleteDe(o,nit);if(fl){sub+=fl.v;iva+=fl.v*fl.iva/100;G.set("carga",(G.get("carga")||0)+fl.v)}
  let rf=0;const det=[];for(const[k,s]of G){const c=cfg.conceptos.find(x=>x.id===k)||cfg.conceptos[0],base=baseRet(c,cfg.uvt),aplica=!exento&&s>=base&&(c.d||c.nd),t=decl?c.d:c.nd,v=aplica?Math.round(s*t/100):0;rf+=v;det.push({k,n:c.n,s,base,t,v,aplica})}
  const riva=opt.riva?Math.round(iva*(+cfg.riva||0)/100):0,rica=opt.rica&&cfg.rica?Math.round(sub*cfg.rica/1000):0,total=Math.round(sub+iva);
  const avisos=[];if(exento)avisos.push(p.autorret==="si"?"Autorretenedor: sin retención en la fuente":"Régimen simple: sin retención en la fuente");
@@ -1449,7 +1485,7 @@ function vPagos(){const w=cargando(COL.ord,COL.prov,COL.art,COL.cfg,COL.pag,...(
  const pg=S.pg,sm=semana(hoy()),pres=(DB.docs(COL.cfg).get("presupuestos")||{})[sm.k],tab=S.gestion?pg.tab:"lotes";
  const tabs=S.gestion?`<div class="tabs"><button class="tab${tab==="prog"?" on":""}" data-pgtab="prog">Programar pagos</button><button class="tab${tab==="lotes"?" on":""}" data-pgtab="lotes">Lotes enviados</button></div>`:"";
  let h=`<div class="row hrow"><h2 style="color:var(--brand)">Pagos</h2><span class="spacer"></span>${S.gestion?'<button class="btn sm" data-pgret>Tabla de retenciones</button>':""}</div>${tabs}`;
- if(tab==="prog"){const L=listosPago();for(const k of [...pg.sel.keys()])if(!L.some(x=>x.key===k))pg.sel.delete(k);const sel=[...pg.sel.values()].reduce((a,b)=>a+b,0),queda=pres?pres.valor-sel:null;
+ if(tab==="prog"){const L=listosPago();for(const k of [...pg.sel.keys()])if(!L.some(x=>x.key===k))pg.sel.delete(k);const sel=[...pg.sel].reduce((a,[k,b])=>a+b-Math.min(+pg.cr.get(k)?.v||0,b),0),queda=pres?pres.valor-sel:null;
   h+=`<div class="panel pg-bar"><div><span class="muted small">Semana ${sm.n} · ${fecha(sm.desde)} al ${fecha(sm.hasta)}</span>
    ${S.rol==="admin"?`<label class="pg-pres">Presupuesto de la semana <input class="inp" id="pg-pres" type="number" min="0" step="1000" value="${pres?pres.valor:""}" placeholder="$"> <button class="btn sm pri" data-pgpres>Guardar</button></label>`:`<b>Presupuesto: ${pres?peso(pres.valor):"<span class='warn-t'>Gerencia aún no lo ha definido</span>"}</b>`}</div>
    <div class="pg-sum"><span>Seleccionado <b>${peso(sel)}</b></span>${queda!=null?`<span>Queda <b class="${queda<0?"bad-t":""}">${peso(queda)}</b></span>`:""}</div></div>
@@ -1461,7 +1497,10 @@ function vPagos(){const w=cargando(COL.ord,COL.prov,COL.art,COL.cfg,COL.pag,...(
       <span class="sub">Factura ${peso(x.lq.total)} · retención ${peso(x.lq.rf)}${x.lq.riva?" · reteIVA "+peso(x.lq.riva):""}${x.lq.rica?" · reteICA "+peso(x.lq.rica):""}${x.pagado?" · abonado "+peso(x.pagado):""} · <b>saldo ${peso(x.saldo)}</b>
        <label class="mini"><input type="checkbox" data-pgopt="${x.key}" data-k="riva"${op.riva?" checked":""}> ReteIVA</label><label class="mini"><input type="checkbox" data-pgopt="${x.key}" data-k="rica"${op.rica?" checked":""}> ReteICA</label></span>
       ${x.lq.avisos.length?`<span class="sub warn-t">${x.lq.avisos.map(esc).join(" · ")}</span>`:""}</div>
-     <label class="f pgl-v">A pagar<input class="inp" type="number" min="1" max="${x.saldo}" step="1" data-pgval="${x.key}" value="${v??x.saldo}"${v==null?" disabled":""}></label></div>`}).join(""):'<p class="muted">No hay compras listas para pago (necesitan OC o cotización y factura registrada).</p>'}</div>
+     <label class="f pgl-v">A pagar<input class="inp" type="number" min="1" max="${x.saldo}" step="1" data-pgval="${x.key}" value="${v??x.saldo}"${v==null?" disabled":""}></label>
+     ${v!=null?(cr=>`<div class="pgl-cr"><label class="f">Saldo a favor por cruzar<input class="inp" type="number" min="0" max="${v}" step="1" data-pgcr="${x.key}" value="${cr.v||""}" placeholder="$ (opcional)"></label>
+      <label class="f">Motivo (nota crédito, anticipo, pago de más…)<input class="inp" data-pgcm="${x.key}" value="${esc(cr.m||"")}"></label>
+      ${+cr.v>0?`<span class="sub">Contabilidad aprueba el cruce al registrar el pago. Por transferir: <b>${peso(Math.max(0,v-Math.min(+cr.v,v)))}</b>. El pendiente sigue en «Programar pagos» para otra semana.</span>`:""}</div>`)(pg.cr.get(x.key)||{}):""}</div>`}).join(""):'<p class="muted">No hay compras listas para pago (necesitan OC o cotización y factura registrada).</p>'}</div>
    <div class="row pg-acc"><button class="btn" data-pgxls${pg.sel.size?"":" disabled"}>Exportar a Excel</button><span class="spacer"></span><button class="btn pri" data-pgenv${pg.sel.size?"":" disabled"}>Enviar a Contabilidad (${pg.sel.size} · ${peso(sel)})</button></div>`;
   return h}
  const LS=[...lotes()].sort((a,b)=>b[0].localeCompare(a[0]));
@@ -1479,6 +1518,8 @@ function loteHTML(lid,l){const tot=(l.lineas||[]).reduce((a,x)=>a+(+x.valor||0),
   return`<div class="lin"><div class="lin-t"><div class="lin-h"><b>${esc(p.nombre)}</b> <span class="chip ${es[1]}">${es[0]}</span>${x.dif?.estado==="por-aprobar"?' <span class="chip warn">Conciliación por aprobar</span>':x.dif?.estado==="conciliada"?' <span class="chip ok">Conciliada</span>':""}${x.avisado?' <span class="chip ok">Proveedor avisado</span>':""}</div>
    <span class="sub">NIT ${esc(x.nit)}${c?` · ${esc(c.banco||"")} ${esc(c.tipoCuenta||"")} ${esc(c.numero)}`:""} · ${esc(x.ord)} · factura ${(x.fac||[]).map(esc).join(", ")}</span>
    <span class="sub">A pagar <b>${peso(x.valor)}</b> (factura ${peso(x.total)}, retención ${peso(x.rf)}${x.riva?", reteIVA "+peso(x.riva):""}${x.rica?", reteICA "+peso(x.rica):""}${x.saldo>x.valor?", abono de un saldo de "+peso(x.saldo):""})</span>
+   ${x.cruce&&!x.pago?`<span class="sub warn-t">Compras propone cruzar un saldo a favor de <b>${peso(x.cruce.valor)}</b> (${esc(x.cruce.motivo||"")}). Por transferir: <b>${peso(x.valor-x.cruce.valor)}</b>. Contabilidad lo aprueba al registrar el pago.</span>`:""}
+   ${x.pago?.cruce>0?`<span class="sub">Saldo a favor aplicado: <b>${peso(x.pago.cruce)}</b> · transferido: <b>${peso(x.pago.transf)}</b>${x.cruce?` · motivo: ${esc(x.cruce.motivo||"")}`:""}</span>`:x.cruce&&x.pago?'<span class="sub">Contabilidad no aplicó el saldo a favor propuesto; se pagó todo por transferencia.</span>':""}
    ${x.pago?`<span class="sub">Pagado ${peso(x.pago.valor)} el ${fecha(x.pago.fecha)} por ${esc(persona(x.pago.por))}${sp?(sp.borrado?" · comprobante eliminado (más de 30 días)":` · <a href="#" data-lsop="${lid}|${k}">ver comprobante</a>`):""}</span>`:""}
    ${x.dif?`<span class="sub ${x.dif.estado==="conciliada"?"":"bad-t"}">Diferencia: programado ${peso(x.valor)}, pagado ${peso(x.pago?.valor)}${x.dif.motivo?` · ${esc(x.dif.motivo)} (${esc(persona(x.dif.por))})`:""}${x.dif.accion?" · "+({saldo:"queda saldo por pagar",favor:"saldo a favor de Belmira",corregir:"valor de la factura corregido a "+peso(x.dif.nuevo)})[x.dif.accion]:""}</span>`:""}
    ${x.avisado?`<span class="sub">Avisado por ${esc(persona(x.avisado.por))} el ${fecha(x.avisado.fecha)} (${esc(x.avisado.medio)})</span>`:""}</div>
@@ -1496,12 +1537,14 @@ async function exportarPedido(id,o){const X=await cargarXLSX(),e=estado(o);
  (o.items||[]).forEach((it,i)=>{const pg=it.prov?(o.pagos||{})[it.prov]:null;
   data.push([i+1,artNom(it),it.nota||"",+it.cant||0,it.u||"",it.prov?(provs().get(it.prov)?.nombre||it.prov):"",it.prov||"",it.cot||"",docCompra(it),+it.precio||"",it.prov?(+it.iva||0):"",it.anulado||!(+it.precio>0)?"":Math.round(totItem(it)),estItem(o,it)[1],it.rem||"",it.fac?(it.facTipo||"Factura")+" "+it.fac:"",
    pg?({pagado:"Pagado",credito:"A crédito",parcial:"Abonado"}[pg.estado]||"Pendiente")+(pg.comp?" · "+pg.comp:"")+(pg.fecha?" · "+fecha(pg.fecha):""):""])});
+ for(const n of fleteNits(o)){const f=fleteDe(o,n);data.push(["Flete","Flete"+(f.cot?" (cotización "+f.cot+")":""),"",1,"Servicio",provs().get(n)?.nombre||n,n,f.cot||"","",f.v,f.iva,Math.round(f.v*(1+f.iva/100)),"","","",""])}
  const ws=X.utils.aoa_to_sheet(data);ws["!cols"]=[{wch:16},{wch:36},{wch:22},{wch:10},{wch:9},{wch:30},{wch:12},{wch:14},{wch:20},{wch:13},{wch:6},{wch:14},{wch:22},{wch:12},{wch:20},{wch:26}];
  const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Pedido");X.writeFile(wb,`Pedido ${id}.xlsx`)}
-async function exportarPagos(filas,nombre){const X=await cargarXLSX();const data=[["Proveedor","NIT","Banco","Tipo de cuenta","Cuenta","Pedido","Factura","Valor factura","Retención en la fuente","ReteIVA","ReteICA","Valor a pagar"]];
- for(const f of filas){const p=provs().get(f.nit)||{},c=ctas().get(f.nit)||{};data.push([p.nombre||f.nit,f.nit,c.banco||"",c.tipoCuenta||"",c.numero||"",f.ord,(f.fac||[]).join(", "),f.total,f.rf,f.riva||0,f.rica||0,f.valor])}
- const ws=X.utils.aoa_to_sheet(data);ws["!cols"]=[{wch:34},{wch:13},{wch:14},{wch:10},{wch:16},{wch:10},{wch:16},{wch:13},{wch:12},{wch:9},{wch:9},{wch:13}];const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Pagos");X.writeFile(wb,nombre+".xlsx")}
-const filaLote=x=>({ord:x.id,nit:x.nit,fac:x.fac,total:x.lq.total,sub:x.lq.sub,iva:x.lq.iva,rf:x.lq.rf,riva:x.lq.riva,rica:x.lq.rica,neto:x.neto,saldo:x.saldo,valor:Math.min(Math.round(S.pg.sel.get(x.key)||x.saldo),x.saldo),estado:"programado"});
+async function exportarPagos(filas,nombre){const X=await cargarXLSX();const data=[["Proveedor","NIT","Banco","Tipo de cuenta","Cuenta","Pedido","Factura","Valor factura","Retención en la fuente","ReteIVA","ReteICA","Valor a pagar","Saldo a favor por cruzar (Contabilidad aprueba)","Valor a transferir"]];
+ for(const f of filas){const p=provs().get(f.nit)||{},c=ctas().get(f.nit)||{};data.push([p.nombre||f.nit,f.nit,c.banco||"",c.tipoCuenta||"",c.numero||"",f.ord,(f.fac||[]).join(", "),f.total,f.rf,f.riva||0,f.rica||0,f.valor,f.cruce?.valor||0,f.valor-(f.cruce?.valor||0)])}
+ const ws=X.utils.aoa_to_sheet(data);ws["!cols"]=[{wch:34},{wch:13},{wch:14},{wch:10},{wch:16},{wch:10},{wch:16},{wch:13},{wch:12},{wch:9},{wch:9},{wch:13},{wch:20},{wch:14}];const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Pagos");X.writeFile(wb,nombre+".xlsx")}
+const filaLote=x=>{const valor=Math.min(Math.round(S.pg.sel.get(x.key)||x.saldo),x.saldo),c=S.pg.cr.get(x.key),cv=Math.min(Math.round(+c?.v||0),valor);
+ return{ord:x.id,nit:x.nit,fac:x.fac,total:x.lq.total,sub:x.lq.sub,iva:x.lq.iva,rf:x.lq.rf,riva:x.lq.riva,rica:x.lq.rica,neto:x.neto,saldo:x.saldo,valor,estado:"programado",...(cv>0?{cruce:{valor:cv,motivo:(c.m||"").trim(),por:ME(),fecha:hoy()}}:{})}};
 /* Comprobantes: se guardan máximo 30 días (solo sirven para enviarlos al proveedor) */
 let limpiado=false;
 async function limpiarSoportes(){if(limpiado||!(S.gestion||S.pagos)||!DB.listo(COL.pag))return;limpiado=true;const lim=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
@@ -1512,13 +1555,14 @@ async function comprimir(file){if(!/^image\//.test(file.type))return file;const 
  const b=await new Promise(r=>cv.toBlob(r,"image/jpeg",.72));return new File([b],file.name.replace(/\.\w+$/,"")+".jpg",{type:"image/jpeg"})}
 function dlgRegistrarPago(lid,k){const l=lotes().get(lid),x=l.lineas[k],p=provs().get(x.nit)||{nombre:x.nit},c=ctas().get(x.nit);
  abrir(`Registrar pago · ${esc(p.nombre)}`,`<div class="o-info"><div><span>A pagar</span><b>${peso(x.valor)}</b></div><div><span>Cuenta</span><b>${c?esc((c.banco||"")+" "+(c.tipoCuenta||"")+" "+c.numero):"Sin cuenta registrada"}</b></div><div><span>Pedido y factura</span><b>${esc(x.ord)} · ${(x.fac||[]).map(esc).join(", ")}</b></div></div>
-  <div class="fgrid"><label class="f">Valor pagado<input class="inp" id="rp-v" type="number" min="0" step="1" value="${x.valor}"></label><label class="f">Fecha del pago<input class="inp" id="rp-f" type="date" value="${hoy()}"></label>
+  <div class="fgrid"><label class="f">Valor transferido<input class="inp" id="rp-v" type="number" min="0" step="1" value="${x.valor-(x.cruce?.valor||0)}"></label>
+  ${x.cruce?`<label class="f">Saldo a favor que se aplica<input class="inp" id="rp-c" type="number" min="0" step="1" value="${x.cruce.valor}"></label>`:""}<label class="f">Fecha del pago<input class="inp" id="rp-f" type="date" value="${hoy()}"></label>
   <label class="f wide">Comprobante (PDF o foto)<input class="inp" id="rp-a" type="file" accept="application/pdf,image/*"></label></div>
-  <p class="muted small">El comprobante se guarda 30 días, para que Compras se lo envíe al proveedor; después se borra (el original queda en el banco). Si el valor no coincide con lo programado, la app avisa a Compras y a Contabilidad para conciliar.</p>`,
+  ${x.cruce?`<p class="sug">Compras propone cruzar un saldo a favor de <b>${peso(x.cruce.valor)}</b>: ${esc(x.cruce.motivo||"")}. Si Contabilidad lo aprueba, deja el valor; si no, escribe 0 y transfiere el total. La app no lleva la contabilidad del saldo: eso sigue en Contabilidad.</p>`:""}<p class="muted small">El comprobante se guarda 30 días, para que Compras se lo envíe al proveedor; después se borra (el original queda en el banco). Si el valor no coincide con lo programado, la app avisa a Compras y a Contabilidad para conciliar.</p>`,
   '<button class="btn" data-cerrar>Cancelar</button><button class="btn pri" id="rp-ok">Guardar pago</button>');
- $("#rp-ok").onclick=e=>guardando(e.target,async()=>{const v=Math.round(+$("#rp-v").value),f=$("#rp-f").value,a=$("#rp-a").files[0];if(!(v>0))throw{message:"Escribe el valor pagado."};if(!a)throw{message:"Adjunta el comprobante del pago."};if(a.size>8e6)throw{message:"El archivo pesa más de 8 MB."};
-  const fz=await comprimir(a),path=`${lid}/${k}-${Date.now()}.${fz.type==="application/pdf"?"pdf":"jpg"}`;const{error}=await S.sb.storage.from("pagos").upload(path,fz,{contentType:fz.type,upsert:false});if(error)throw{message:"No se pudo subir el comprobante: "+error.message};
-  await guardarLote(lid,n=>{const y=n.lineas[k];if(y.pago)throw{message:"Este pago ya fue registrado."};y.pago={valor:v,fecha:f,por:ME(),en:new Date().toISOString()};y.soporte={path,nombre:a.name,subido:hoy(),por:ME()};
+ $("#rp-ok").onclick=e=>guardando(e.target,async()=>{const tr=Math.round(+$("#rp-v").value)||0,cr=$("#rp-c")?Math.round(+$("#rp-c").value)||0:0,v=tr+cr,f=$("#rp-f").value,a=$("#rp-a").files[0];if(!(v>0))throw{message:"Escribe el valor pagado."};if(cr<0||tr<0)throw{message:"Los valores no pueden ser negativos."};if(tr>0&&!a)throw{message:"Adjunta el comprobante de la transferencia."};if(a&&a.size>8e6)throw{message:"El archivo pesa más de 8 MB."};
+  let fz=null,path=null;if(a){fz=await comprimir(a);path=`${lid}/${k}-${Date.now()}.${fz.type==="application/pdf"?"pdf":"jpg"}`;const{error}=await S.sb.storage.from("pagos").upload(path,fz,{contentType:fz.type,upsert:false});if(error)throw{message:"No se pudo subir el comprobante: "+error.message}}
+  await guardarLote(lid,n=>{const y=n.lineas[k];if(y.pago)throw{message:"Este pago ya fue registrado."};y.pago={valor:v,fecha:f,por:ME(),en:new Date().toISOString(),...(y.cruce?{transf:tr,cruce:cr}:{})};if(a)y.soporte={path,nombre:a.name,subido:hoy(),por:ME()};
    if(v!==Math.round(y.valor)){y.estado="diferencia";y.dif={estado:"abierta",prog:y.valor,pagado:v}}else y.estado="pagado"},v===Math.round(x.valor)?"Pago registrado.":"Pago registrado con diferencia: Compras y Contabilidad deben conciliarla.");dlg.close()})}
 function dlgConciliar(lid,k){const x=lotes().get(lid).lineas[k],d=(x.pago?.valor||0)-x.valor;
  abrir("Conciliar diferencia de pago",`<p>Se programaron <b>${peso(x.valor)}</b> y se pagaron <b>${peso(x.pago?.valor)}</b> (${d>0?"pagado de más":"pagado de menos"}: ${peso(Math.abs(d))}).</p>
@@ -1552,13 +1596,16 @@ function enlazarPagos(){const pg=S.pg;
  document.querySelectorAll("[data-pgtab]").forEach(b=>b.onclick=()=>{pg.tab=b.dataset.pgtab;render()});
  document.querySelectorAll("[data-pgret]").forEach(b=>b.onclick=dlgRetenciones);
  const pr=document.querySelector("[data-pgpres]");if(pr)pr.onclick=()=>guardando(pr,async()=>{const v=Math.round(+$("#pg-pres").value);if(!(v>0))throw{message:"Escribe el presupuesto."};const sm=semana(hoy()),cur=DB.docs(COL.cfg).get("presupuestos")||{};await DB.set(COL.cfg,"presupuestos",{...cur,[sm.k]:{valor:v,por:ME(),fecha:hoy()}});toast("Presupuesto de la semana guardado.");render()});
- document.querySelectorAll("[data-pgsel]").forEach(c=>c.onchange=()=>{const k=c.dataset.pgsel,x=listosPago().find(y=>y.key===k);if(c.checked)pg.sel.set(k,x.saldo);else pg.sel.delete(k);render()});
+ document.querySelectorAll("[data-pgsel]").forEach(c=>c.onchange=()=>{const k=c.dataset.pgsel,x=listosPago().find(y=>y.key===k);if(c.checked)pg.sel.set(k,x.saldo);else{pg.sel.delete(k);pg.cr.delete(k)}render()});
  document.querySelectorAll("[data-pgopt]").forEach(c=>c.onchange=()=>{const k=c.dataset.pgopt,o=pg.opt.get(k)||{};o[c.dataset.k]=c.checked;pg.opt.set(k,o);if(pg.sel.has(k)){const x=listosPago().find(y=>y.key===k);if(x)pg.sel.set(k,Math.min(pg.sel.get(k),x.saldo))}render()});
+ document.querySelectorAll("[data-pgcr]").forEach(i=>i.onchange=()=>{const k=i.dataset.pgcr,c=pg.cr.get(k)||{},v=Math.max(0,Math.min(Math.round(+i.value||0),pg.sel.get(k)||0));pg.cr.set(k,{...c,v});render()});
+ document.querySelectorAll("[data-pgcm]").forEach(i=>i.onchange=()=>{const k=i.dataset.pgcm;pg.cr.set(k,{...(pg.cr.get(k)||{v:0}),m:i.value})});
  document.querySelectorAll("[data-pgval]").forEach(i=>i.onchange=()=>{const k=i.dataset.pgval,x=listosPago().find(y=>y.key===k),v=Math.max(1,Math.min(Math.round(+i.value||0),x.saldo));pg.sel.set(k,v);render()});
  const xl=document.querySelector("[data-pgxls]");if(xl)xl.onclick=()=>{const L=listosPago().filter(x=>pg.sel.has(x.key));exportarPagos(L.map(filaLote),"Pagos semana "+semana(hoy()).n)};
  const en=document.querySelector("[data-pgenv]");if(en)en.onclick=()=>guardando(en,async()=>{const L=listosPago().filter(x=>pg.sel.has(x.key));if(!L.length)return;const sm=semana(hoy());
+  const sinM=L.find(x=>+pg.cr.get(x.key)?.v>0&&!(pg.cr.get(x.key).m||"").trim());if(sinM)throw{message:"Escribe el motivo del saldo a favor de "+(provs().get(sinM.nit)?.nombre||sinM.nit)+"."};
   const n=[...lotes().keys()].filter(k=>k.startsWith("PAG-"+sm.k)).length+1,lid=`PAG-${sm.k}-${n}`,pres=(DB.docs(COL.cfg).get("presupuestos")||{})[sm.k];
-  await DB.insert(COL.pag,lid,{fecha:hoy(),sem:sm.k,por:ME(),pres:pres?.valor||null,lineas:L.map(filaLote)});pg.sel.clear();pg.tab="lotes";pg.lote=lid;toast(`Lote ${lid} enviado a Contabilidad.`);render()});
+  await DB.insert(COL.pag,lid,{fecha:hoy(),sem:sm.k,por:ME(),pres:pres?.valor||null,lineas:L.map(filaLote)});pg.sel.clear();pg.cr.clear();pg.tab="lotes";pg.lote=lid;toast(`Lote ${lid} enviado a Contabilidad.`);render()});
  document.querySelectorAll("[data-lxls]").forEach(b=>b.onclick=()=>{const lid=b.dataset.lxls;exportarPagos(lotes().get(lid).lineas,lid)});
  const par=(s)=>{const[a,b,c]=s.split("|");return[a,+b,c]};
  document.querySelectorAll("[data-lpag]").forEach(b=>b.onclick=()=>dlgRegistrarPago(...par(b.dataset.lpag)));
