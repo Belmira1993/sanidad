@@ -764,7 +764,7 @@ const analisis=()=>{const k=S.anaP||30;const c=S.anaC;if(c&&c.t>Date.now()-3000&
 const hTxt=hh=>hh==null?"—":hh<1?Math.round(hh*60)+" min":hh<48?(Math.round(hh*10)/10)+" h":Math.round(hh/24)+" días";
 function vAnalisis(){const w=cargando(COLM.ord,COLM.eq,COLM.inv,COLM.mov);if(w)return w;const P=S.anaP||30,A=analisis(),k=A.k;
  const NIV={alta:["Importante","bad"],media:["Revisar","warn"],baja:["Sugerencia","info"]};
- return`<div class="row hrow"><h2 style="color:var(--brand)">Análisis de mantenimiento</h2><span class="spacer"></span><div class="tabs" style="margin:0"><button class="tab${P===30?" on":""}" data-ap="30">Últimos 30 días</button><button class="tab${P===90?" on":""}" data-ap="90">Últimos 90 días</button></div></div>
+ return`<div class="row hrow"><h2 style="color:var(--brand)">Análisis de mantenimiento</h2><span class="spacer"></span><button class="btn sm" id="an-rep">Reporte de mantenimientos</button><div class="tabs" style="margin:0"><button class="tab${P===30?" on":""}" data-ap="30">Últimos 30 días</button><button class="tab${P===90?" on":""}" data-ap="90">Últimos 90 días</button></div></div>
  <div class="kpis3"><div class="kpi3"><b>${k.abiertas}</b><span>Solicitudes abiertas · ${k.criticas} crítica${k.criticas===1?"":"s"}</span></div><div class="kpi3"><b>${k.nuevas}</b><span>Correctivos en el periodo · antes ${k.nuevasP}</span></div>
   <div class="kpi3"><b>${hTxt(k.resp)}</b><span>Tiempo de respuesta promedio${k.respC!=null?` · críticas ${hTxt(k.respC)}`:""}</span></div><div class="kpi3"><b>${hTxt(k.sol)}</b><span>Tiempo de solución promedio · antes ${hTxt(k.solP)}</span></div>
   <div class="kpi3"><b>${k.cumpl==null?"—":k.cumpl+" %"}</b><span>Cumplimiento del cronograma el mes pasado${k.progMP?` (${k.hechoMP} de ${k.progMP})`:""}</span></div><div class="kpi3"><b>${k.venc}</b><span>Preventivos vencidos sin asignar</span></div></div>
@@ -773,7 +773,7 @@ function vAnalisis(){const w=cargando(COLM.ord,COLM.eq,COLM.inv,COLM.mov);if(w)r
  <section class="panel" style="margin-top:12px"><h3>Alertas y propuestas (${A.al.length})</h3>${A.al.length?A.al.map(a=>`<div class="cr-it"><div class="cr-t"><span><span class="chip ${NIV[a.nivel][1]}">${NIV[a.nivel][0]}</span> <b>${esc(a.texto)}</b></span><span class="sub">Propuesta: ${esc(a.propuesta)}</span>
   ${(a.ids||[]).length||a.eq?`<span class="sub">${a.eq?`<a href="#" data-ae="${a.eq}">Ver equipo</a> · `:""}${(a.ids||[]).slice(0,6).map(i=>`<a href="#" data-ao="${i}">${i}</a>`).join(" · ")}</span>`:""}</div></div>`).join(""):'<p class="muted">Sin alertas. Todo en orden.</p>'}
   <p class="muted small" style="margin-top:8px">La app revisa: correctivos repetidos en un equipo o lugar, fallas poco después de un preventivo, trabajos devueltos, críticas sin atender, solicitudes que afectan la inocuidad, esperas largas, preventivos vencidos, insumos por acabarse y la carga de cada técnico.</p></section>`}
-function bindAna(){const v=$("#view");v.querySelectorAll("[data-ap]").forEach(b=>b.onclick=()=>{S.anaP=+b.dataset.ap;render()});
+function bindAna(){const v=$("#view");if($("#an-rep"))$("#an-rep").onclick=()=>dlgReporte({});v.querySelectorAll("[data-ap]").forEach(b=>b.onclick=()=>{S.anaP=+b.dataset.ap;render()});
  v.querySelectorAll("[data-ao]").forEach(a=>a.onclick=e=>{e.preventDefault();dlgOrden(a.dataset.ao)});v.querySelectorAll("[data-ae]").forEach(a=>a.onclick=e=>{e.preventDefault();dlgEquipo(a.dataset.ae)})}
 /* ---------- Cronograma ---------- */
 function vCron(){const w=cargando(COLM.ord,COLM.eq,COLM.cfg);if(w)return w;const c=S.cron,P=programa(),h=hoy(),cal=P.filter(x=>x.cal),rut=P.filter(x=>!x.cal);
@@ -842,10 +842,11 @@ function dlgEquipo(cod){const e=cod?eqs().get(cod):{nombre:"",area:"Productos na
  <p class="muted small">Las actividades mensuales o más espaciadas aparecen en el calendario. La primera fecha es opcional. Ningún preventivo se programa en domingo: si cae domingo, pasa al lunes.</p>
  ${e.manual||G?`<details class="mas"${cod?"":" open"}><summary><b>Instrucciones y recomendaciones (manual)</b></summary><textarea id="q-man" rows="10"${dis}>${esc(e.manual||"")}</textarea></details>`:""}
  ${cod?`<h4 class="sec">Bitácora del equipo (${bit.length})</h4>${bit.length?`<ul class="hist">${bit.map(([id,o])=>`<li><a href="#" data-bo="${id}"><b>${id}</b></a> · ${fecha(o.fecha)} · ${TIPO[o.tipo]||""} · ${chipE(estadoM(o))}<br>${esc((o.terminado?.txt||o.desc||"").slice(0,160))}</li>`).join("")}</ul>`:'<p class="muted">Sin registros todavía.</p>'}`:""}`,
- `${cod&&S.rol!=="lector"?'<button class="btn izq" id="q-sol">Solicitar mantenimiento</button>':""}<button class="btn" data-cerrar>${G?"Cancelar":"Cerrar"}</button>${G?'<button class="btn pri" id="q-ok">Guardar</button>':""}`);
+ `${cod&&S.rol!=="lector"?'<button class="btn izq" id="q-sol">Solicitar mantenimiento</button>':""}${cod?'<button class="btn" id="q-hv">Hoja de vida (PDF)</button>':""}<button class="btn" data-cerrar>${G?"Cancelar":"Cerrar"}</button>${G?'<button class="btn pri" id="q-ok">Guardar</button>':""}`);
  dlg.classList.add("ancho");dlg.onclose=()=>dlg.classList.remove("ancho");
  dlg.querySelectorAll("[data-bo]").forEach(a=>a.onclick=ev=>{ev.preventDefault();dlgOrden(a.dataset.bo)});
  if($("#q-sol"))$("#q-sol").onclick=()=>dlgNueva(cod);
+ if($("#q-hv"))$("#q-hv").onclick=()=>dlgReporte({eq:cod,hoja:true});
  if($("#q-pdf-b")){$("#q-pdf-b").onclick=()=>$("#q-pdf").click();$("#q-pdf").onchange=async ev=>{const f=ev.target.files[0];ev.target.value="";if(!f)return;const box=$("#q-leido");box.innerHTML='<p class="muted small">Leyendo el PDF…</p>';
   try{const r=leerFicha(await textoPDF(f)),ok=[],dif=[];
    for(const[k,t]of CAMPOS){if(!r[k])continue;const i=dlg.querySelector(`[data-c="${k}"]`);if(!i)continue;if(!i.value.trim()){i.value=r[k];i.dataset.r="ok";ok.push(t.toLowerCase())}else if(norm(i.value)!==norm(r[k]))dif.push(`${t}: en el PDF dice «${esc(r[k])}»`)}
@@ -935,6 +936,48 @@ async function guardando(btn,fn){const t=btn.textContent;btn.disabled=true;btn.t
 function pedir(titulo,label){return new Promise(res=>{const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>${esc(titulo)}</h3></div><div class="dlg-b"><label class="f">${esc(label)}<textarea id="p2-t"></textarea></label></div>
  <div class="dlg-f"><button class="btn" id="p2-no">Cancelar</button><button class="btn pri" id="p2-si">Aceptar</button></div>`;let r=null;
  $("#p2-no").onclick=()=>d.close();$("#p2-si").onclick=()=>{const v=$("#p2-t").value.trim();if(!v){$("#p2-t").focus();return}r=v;d.close()};d.onclose=()=>res(r);d.showModal();$("#p2-t").focus()})}
+/* ---------- Hoja de vida del equipo y Reporte de mantenimientos (se arman al momento; no se guarda nada) ---------- */
+let xlsxP=null;const cargarXLSX=()=>xlsxP||(xlsxP=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";s.onload=()=>res(window.XLSX);s.onerror=()=>{xlsxP=null;rej({message:"No se pudo cargar el generador de Excel. Revisa la conexión."})};document.head.appendChild(s)}));
+const fechaHecho=o=>(o.terminado?.fecha||o.fecha||"").slice(0,10);
+const queSeHizo=o=>{const t=(o.trabajos||[]).map(x=>x.txt).filter(Boolean);if(o.terminado?.txt&&!t.includes(o.terminado.txt))t.push(o.terminado.txt);return t.join(" · ")||o.desc||""};
+const insumosTxt=o=>(o.insumos||[]).map(u=>`${items().get(u.item)?.nombre||u.item}: ${u.cant} ${items().get(u.item)?.unidad||""}`.trim()).join("; ");
+function filasMant(f){const L=[];for(const[id,o]of ords()){if(o.anulada||!o.terminado)continue;if(f.eq&&o.equipo!==f.eq)continue;if(f.tipo&&o.tipo!==f.tipo)continue;const d=fechaHecho(o);if(f.desde&&d<f.desde)continue;if(f.hasta&&d>f.hasta)continue;L.push([id,o,d])}
+ return L.sort((a,b)=>a[2]===b[2]?a[1].n-b[1].n:a[2]<b[2]?-1:1)}
+function dlgReporte(ini){const hoja=!!ini.hoja,eqL=[...eqs()].sort((a,b)=>a[0].localeCompare(b[0])),y=hoy();
+ const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>${hoja?"Hoja de vida · "+esc(ini.eq)+" "+esc(eqNom(ini.eq)):"Reporte de mantenimientos"}</h3></div><div class="dlg-b"><div class="fgrid">
+  <label class="f">Desde (opcional)<input class="inp" type="date" id="rp-d"></label><label class="f">Hasta (opcional)<input class="inp" type="date" id="rp-h" value="${y}"></label>
+  ${hoja?"":`<label class="f">Equipo<select class="inp" id="rp-e"><option value="">Todos</option>${eqL.map(([k,e])=>`<option value="${esc(k)}">${esc(k)} · ${esc(e.nombre)}</option>`).join("")}</select></label>`}
+  <label class="f">Tipo<select class="inp" id="rp-t"><option value="">Todos</option>${Object.entries(TIPO).map(([k,t])=>`<option value="${k}">${t}</option>`).join("")}</select></label></div>
+  <p class="muted small" style="margin-top:8px">Solo cuentan los mantenimientos terminados. El documento se arma al momento con lo que ya está registrado; no se guarda nada nuevo.</p></div>
+ <div class="dlg-f"><button class="btn" id="rp-no">Cerrar</button>${hoja?"":'<button class="btn" id="rp-x">Excel</button>'}<button class="btn pri" id="rp-pdf">Generar PDF</button></div>`;
+ const leer=()=>({eq:hoja?ini.eq:$("#rp-e").value,tipo:$("#rp-t").value,desde:$("#rp-d").value,hasta:$("#rp-h").value});
+ $("#rp-no").onclick=()=>d.close();
+ $("#rp-pdf").onclick=()=>{const f=leer();abrirDoc(hoja?docHojaVida(f):docReporte(f),hoja?"Hoja de vida":"Reporte de mantenimientos")};
+ if($("#rp-x"))$("#rp-x").onclick=ev=>guardando(ev.target,async()=>{const f=leer(),L=filasMant(f);if(!L.length)throw{message:"No hay mantenimientos terminados con esos filtros."};const X=await cargarXLSX();
+  const data=[["Orden","Fecha","Tipo","Equipo","Código del equipo","Lugar","Área","Qué se hizo","Técnico","Insumos","Tiempo de respuesta","Tiempo de solución","Recibido a satisfacción"]];
+  for(const[id,o,dd]of L){const t0=Date.parse(o.creada||o.fecha);data.push([id,fecha(dd),TIPO[o.tipo]||"",o.equipo?eqNom(o.equipo):"",o.equipo||"",lugar(o),eqs().get(o.equipo)?.area||"",queSeHizo(o),o.asignado?persona(o.asignado):"",insumosTxt(o),durTxt(o.inicio?Date.parse(o.inicio.fecha)-t0:null),durTxt(Date.parse(o.terminado.fecha)-t0),o.recibido?.ok?"Sí":"Pendiente"])}
+  const ws=X.utils.aoa_to_sheet(data);ws["!cols"]=[{wch:11},{wch:11},{wch:12},{wch:28},{wch:10},{wch:24},{wch:18},{wch:60},{wch:20},{wch:34},{wch:14},{wch:14},{wch:12}];
+  const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Mantenimientos");X.writeFile(wb,`Reporte de mantenimientos ${y}.xlsx`)});
+ d.onclose=()=>{};d.showModal()}
+const cssDoc=`body{font:13px/1.45 Calibri,Carlito,Arial,sans-serif;color:#1E2B38;margin:28px;max-width:900px}h1{font-size:20px;color:#2D4E7F;margin:0}.top{display:flex;justify-content:space-between;border-bottom:3px solid #2D4E7F;padding-bottom:10px}.top img{height:44px}
+ h3{color:#2D4E7F;font-size:14px;margin:16px 0 4px}table{border-collapse:collapse;width:100%;margin-top:6px}th,td{border:1px solid #CBD3D8;padding:5px 7px;text-align:left;vertical-align:top;font-size:12px}th{background:#EEF2F7;color:#2D4E7F}.ficha{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 14px;background:#F4F6F3;border-radius:6px;padding:10px}.res{margin-top:10px}
+ .pie{margin-top:24px;font-size:11px;color:#5A6A70}@media print{body{margin:12mm}tr{break-inside:avoid}}`;
+const rango=f=>f.desde||f.hasta?`${f.desde?fecha(f.desde):"inicio"} al ${f.hasta?fecha(f.hasta):"hoy"}`:"todo el historial";
+const tablaMant=(L,conEq)=>`<table><thead><tr><th>Orden</th><th>Fecha</th><th>Tipo</th>${conEq?"<th>Equipo o lugar</th>":""}<th>Qué se hizo</th><th>Técnico</th><th>Insumos</th><th>Respuesta / solución</th></tr></thead><tbody>${L.map(([id,o,dd])=>{const t0=Date.parse(o.creada||o.fecha);return`<tr><td><b>${esc(id)}</b></td><td>${fecha(dd)}</td><td>${TIPO[o.tipo]||""}</td>${conEq?`<td>${esc(lugar(o))}</td>`:""}<td>${esc(queSeHizo(o))}</td><td>${o.asignado?esc(persona(o.asignado)):"—"}</td><td>${esc(insumosTxt(o))||"—"}</td><td>${durTxt(o.inicio?Date.parse(o.inicio.fecha)-t0:null)} / ${durTxt(Date.parse(o.terminado.fecha)-t0)}</td></tr>`}).join("")}</tbody></table>`;
+const encDoc=(tit,sub)=>{const lg=document.querySelector(".logo-claro")?.src||new URL("logo.svg",location.href).href;return`<div class="top"><div><img src="${lg}" alt="Truchas Belmira"><div style="margin-top:6px"><b>TRUCHAS BELMIRA S.A.S.</b> · Mantenimiento</div></div><div style="text-align:right"><h1>${tit}</h1>${sub}</div></div>`};
+const resumen=L=>{const pv=L.filter(([,o])=>o.tipo==="preventivo").length,u=L[L.length-1];return`<p class="res"><b>${L.length}</b> mantenimiento${L.length===1?"":"s"}: <b>${pv}</b> preventivo${pv===1?"":"s"} y <b>${L.length-pv}</b> correctivo${L.length-pv===1?"":"s"} o locativo${L.length-pv===1?"":"s"}.${u?` Último: ${fecha(u[2])} (${esc(u[0])}).`:""}</p>`};
+function docHojaVida(f){const cod=f.eq,e=eqs().get(cod)||{},L=filasMant(f);
+ const fi=[["Código",cod],["Área",e.area],["Centro de costos",ccNom(e.cc)],["Estado",{activo:"Activo",fuera:"Fuera de servicio",baja:"Dado de baja"}[e.estado]||e.estado],...CAMPOS.map(([k,t])=>[t,e[k]])].filter(x=>x[1]);
+ const ab=[...ords()].filter(([,o])=>o.equipo===cod&&abierta(o)).length;
+ return`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Hoja de vida ${esc(cod)}</title><style>${cssDoc}</style></head><body>${encDoc("HOJA DE VIDA DEL EQUIPO",`<b style="font-size:16px">${esc(cod)} · ${esc(e.nombre||"")}</b><br>Periodo: ${rango(f)}<br>Generada: ${fecha(hoy())}`)}
+ <h3>Ficha técnica</h3><div class="ficha">${fi.map(([k,v])=>`<div><span style="color:#5A6A70">${esc(k)}</span><br><b>${esc(v)}</b></div>`).join("")}</div>${e.descripcion?`<p>${esc(e.descripcion)}</p>`:""}
+ <h3>Plan de mantenimiento preventivo</h3>${(e.plan||[]).length?`<ul>${e.plan.map(p=>`<li>${esc(FREC[p.frec]?.[0]||p.frec)}: ${esc(p.act)}</li>`).join("")}</ul>`:"<p>Sin plan registrado.</p>"}
+ <h3>Historial de mantenimientos</h3>${L.length?resumen(L)+tablaMant(L,false):"<p>No hay mantenimientos terminados en este periodo.</p>"}${ab?`<p class="res">Hoy tiene <b>${ab}</b> solicitud${ab===1?"":"es"} abierta${ab===1?"":"s"}.</p>`:""}
+ <div class="pie">Truchas Belmira S.A.S. · Documento generado desde el ERP con los registros de mantenimiento.</div><button onclick="print()" style="margin-top:12px" class="no">Imprimir / guardar PDF</button><style>@media print{.no{display:none}}</style></body></html>`}
+function docReporte(f){const L=filasMant(f),ex=f.eq?`${esc(f.eq)} · ${esc(eqNom(f.eq))}`:"Todos los equipos";
+ return`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte de mantenimientos</title><style>${cssDoc}</style></head><body>${encDoc("REPORTE DE MANTENIMIENTOS",`Periodo: ${rango(f)}<br>${ex}${f.tipo?" · "+TIPO[f.tipo]:""}<br>Generado: ${fecha(hoy())}`)}
+ ${L.length?resumen(L)+tablaMant(L,true):"<p>No hay mantenimientos terminados con esos filtros.</p>"}
+ <div class="pie">Truchas Belmira S.A.S. · Documento generado desde el ERP con los registros de mantenimiento.</div><button onclick="print()" style="margin-top:12px" class="no">Imprimir / guardar PDF</button><style>@media print{.no{display:none}}</style></body></html>`}
 function abrirDoc(html,titulo){const w=window.open("","_blank");if(w){w.document.open();w.document.write(html);w.document.close();return}
  /* Si el navegador no deja abrir otra ventana, se muestra aquí mismo */
  const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>${esc(titulo)}</h3><button class="x" id="d2x" aria-label="Cerrar">×</button></div><iframe class="doc-f" title="${esc(titulo)}"></iframe>`;d.classList.add("doc");
