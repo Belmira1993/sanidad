@@ -377,7 +377,7 @@ const MODS={
  tablero:{n:"Dashboard",d:"Lo más importante de Sanidad y Compras: lo bueno, lo que preocupa e indicadores.",ic:"M4 20V11|M10 20V5|M16 20v-6|M21 20H3"},
  sanidad:{n:"Sanidad",d:"Agua y clima, eventos sanitarios, lotes y alertas de las fincas.",ic:"M3 12c3-4 7-5 11-3l4-3v12l-4-3c-4 2-8 1-11-3z|M8 11h.01"},
  compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261130b"},
- mantenimiento:{n:"Mantenimiento",d:"Solicitudes, cronograma preventivo, equipos e inventario.",ic:"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z",url:"mantenimiento.html?v=20261119a"}};
+ mantenimiento:{n:"Mantenimiento",d:"Solicitudes, cronograma preventivo, equipos e inventario.",ic:"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z",url:"mantenimiento.html?v=20261207a"}};
 const ROLN={admin:"Administrador",registro:"Registro",lector:"Consulta",solicitante:"Solicita",aprobador:"Solicita y aprueba",compras:"Gestión de compras",tecnico:"Técnico",jefe:"Jefe de mantenimiento",director:"Dirección"};
 function modulosDe(u){const am=u?.app_metadata||{};const m=am.modulos&&typeof am.modulos==="object"?{...am.modulos}:{sanidad:am.rol||"registro"};
  if(am.rol==="admin")for(const k of Object.keys(MODS))m[k]="admin";if(am.tablero&&!m.tablero)m.tablero="lector";for(const k of Object.keys(m))if(!MODS[k])delete m[k];return m}
@@ -1496,7 +1496,8 @@ const MANTA=(()=>{
  const dias=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
  const fe=f=>f?f.slice(8,10)+"/"+f.slice(5,7):"—";
  const horas=ms=>ms/36e5;
- function primera(p,cod,h){if(p.prox)return p.prox;const y=+h.slice(0,4),m=+h.slice(5,7)-1;const off={mensual:0,"45dias":0,bimestral:1,trimestral:2,semestral:5,anual:11}[p.frec]||0;
+ const INICIO_PROG="2026-11-30";/* el programa arranca fijo: las fechas ya no se corren cada mes */
+ function primera(p,cod,h){if(p.prox)return p.prox;h=INICIO_PROG;const y=+h.slice(0,4),m=+h.slice(5,7)-1;const off={mensual:0,"45dias":0,bimestral:1,trimestral:2,semestral:5,anual:11}[p.frec]||0;
   const fm=finMes(y,m+1+off),ini=fm.slice(0,8)+"01",H=[];for(let f=ini;f<=fm;f=addD(f,1)){const wd=new Date(f+"T12:00:00Z").getUTCDay();if(wd>0&&wd<6)H.push(f)}
   const k=(+String(cod||"").replace(/\D/g,"")||0)*7+(+String(p.id||"").replace(/\D/g,"")||0)*3;return H[k%H.length]}
  const estado=o=>{if(o.anulada)return"anulada";if(o.recibido?.ok)return"cerrada";if(o.terminado)return"por-recibir";if(o.espera&&!o.espera.fin)return"en-espera";if(o.rondas?.length&&!o.terminado&&!o.inicio2)return o.asignado?"devuelta":"nueva";if(o.inicio)return"en-proceso";if(o.asignado)return"asignada";return"nueva"};
