@@ -481,7 +481,8 @@ const MANTA=(()=>{
  const dias=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
  const fe=f=>f?f.slice(8,10)+"/"+f.slice(5,7):"—";
  const horas=ms=>ms/36e5;
- function primera(p,cod,h){if(p.prox)return p.prox;const y=+h.slice(0,4),m=+h.slice(5,7)-1;const off={mensual:0,"45dias":0,bimestral:1,trimestral:2,semestral:5,anual:11}[p.frec]||0;
+ const INICIO_PROG="2026-11-30";/* el programa arranca fijo: las fechas ya no se corren cada mes */
+ function primera(p,cod,h){if(p.prox)return p.prox;h=INICIO_PROG;const y=+h.slice(0,4),m=+h.slice(5,7)-1;const off={mensual:0,"45dias":0,bimestral:1,trimestral:2,semestral:5,anual:11}[p.frec]||0;
   const fm=finMes(y,m+1+off),ini=fm.slice(0,8)+"01",H=[];for(let f=ini;f<=fm;f=addD(f,1)){const wd=new Date(f+"T12:00:00Z").getUTCDay();if(wd>0&&wd<6)H.push(f)}
   const k=(+String(cod||"").replace(/\D/g,"")||0)*7+(+String(p.id||"").replace(/\D/g,"")||0)*3;return H[k%H.length]}
  const estado=o=>{if(o.anulada)return"anulada";if(o.recibido?.ok)return"cerrada";if(o.terminado)return"por-recibir";if(o.espera&&!o.espera.fin)return"en-espera";if(o.rondas?.length&&!o.terminado&&!o.inicio2)return o.asignado?"devuelta":"nueva";if(o.inicio)return"en-proceso";if(o.asignado)return"asignada";return"nueva"};
@@ -584,7 +585,8 @@ function stock(){const M=new Map();const g=k=>M.get(k)||M.set(k,{ent:0,cons:0,pr
 function ultimoHecho(cod,pid){let u=null;for(const[,o]of ords()){if(o.anulada||!o.prev||o.prev.eq!==cod||o.prev.plan!==pid||!o.terminado)continue;const f=(o.terminado.fecha||"").slice(0,10);if(!u||f>u)u=f}return u}
 function ordenAbierta(cod,pid){for(const[id,o]of ords())if(!o.anulada&&o.prev&&o.prev.eq===cod&&o.prev.plan===pid&&!o.terminado)return id;return null}
 /* Primera fecha sugerida: desde el mes siguiente, repartida en los días hábiles para no amontonar todo el mismo día */
-function primeraFecha(p,cod){if(p.prox)return p.prox;const h=hoy(),y=+h.slice(0,4),m=+h.slice(5,7)-1;const off={mensual:0,"45dias":0,bimestral:1,trimestral:2,semestral:5,anual:11}[p.frec]||0;
+const INICIO_PROG_P="2026-11-30";/* inicio fijo del programa: sin esto la primera fecha se corría un mes cada mes */
+function primeraFecha(p,cod,ref){if(p.prox)return p.prox;const h=ref||INICIO_PROG_P,y=+h.slice(0,4),m=+h.slice(5,7)-1;const off={mensual:0,"45dias":0,bimestral:1,trimestral:2,semestral:5,anual:11}[p.frec]||0;
  const fm=finMes(y,m+1+off),ini=fm.slice(0,8)+"01",H=[];for(let f=ini;f<=fm;f=addD(f,1)){const wd=new Date(f+"T12:00:00Z").getUTCDay();if(wd>0&&wd<6)H.push(f)}
  const k=(+String(cod||"").replace(/\D/g,"")||0)*7+(+String(p.id||"").replace(/\D/g,"")||0)*3;return H[k%H.length]}
 function programa(){const L=[];for(const[cod,e]of eqs()){if(e.estado!=="activo")continue;for(const p of e.plan||[]){if(!FREC[p.frec])continue;
@@ -850,7 +852,7 @@ function dlgEquipo(cod){const e=cod?eqs().get(cod):{nombre:"",area:"Productos na
    box.innerHTML=ok.length||dif.length?`<div class="leido${ok.length?" ok":""}"><b>${ok.length?"Se llenaron: "+ok.join(", ")+".":"No se llenó nada nuevo."}</b>${dif.length?`<br><span class="small">No se cambiaron (ya tenían dato): ${dif.join(" · ")}</span>`:""}<br><span class="muted small">Revisa los campos en verde antes de guardar.</span></div>`
     :'<div class="leido">No se encontraron marca, modelo, serie ni datos eléctricos en el PDF. Escríbelos a mano.</div>'}
   catch(err){box.innerHTML=`<div class="leido">${esc(err.message||"No se pudo leer el PDF.")}</div>`}}}
- const leerPlan=()=>[...dlg.querySelectorAll("[data-pl]")].map((r,i)=>{const p=(e.plan||[])[+r.dataset.pl]||{};const o={id:p.id||"p"+(Date.now()%1e6)+i,frec:r.querySelector('[data-k="frec"]').value,act:r.querySelector('[data-k="act"]').value.trim()};const pr=r.querySelector('[data-k="prox"]').value;if(pr)o.prox=pr;if(p.check)o.check=p.check;return o}).filter(p=>p.act);
+ const leerPlan=()=>[...dlg.querySelectorAll("[data-pl]")].map((r,i)=>{const p=(e.plan||[])[+r.dataset.pl]||{};const o={id:p.id||"p"+(Date.now()%1e6)+i,frec:r.querySelector('[data-k="frec"]').value,act:r.querySelector('[data-k="act"]').value.trim()};const pr=r.querySelector('[data-k="prox"]').value;if(pr)o.prox=pr;else if(p.prox)o.prox=p.prox;else if(!p.id)o.prox=primeraFecha(o,cod,hoy());if(p.check)o.check=p.check;return o}).filter(p=>p.act);
  const bindPl=()=>dlg.querySelectorAll("[data-plx]").forEach(b=>b.onclick=()=>b.closest(".pl-row").remove());bindPl();
  if($("#q-pl-add"))$("#q-pl-add").onclick=()=>{const d=document.createElement("div");d.innerHTML=planRow({frec:"mensual",act:""},900+dlg.querySelectorAll("[data-pl]").length);$("#q-plan").append(d.firstChild);bindPl()};
  if($("#q-ok"))$("#q-ok").onclick=ev=>guardando(ev.target,async()=>{const nom=$("#q-nom").value.trim();if(!nom)throw{message:"Escribe el nombre."};
