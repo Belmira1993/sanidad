@@ -613,11 +613,13 @@ const fleteBloq=o=>S.rol!=="admin"&&!!(o.ger?.ok&&!o.legado&&o.ger.monto==null);
 const totOrden=o=>activos(o).reduce((s,i)=>s+totItem(i),0)+fleteTot(o);
 const subOrden=o=>activos(o).reduce((s,i)=>s+(+i.cant||0)*(+i.precio||0),0)+fleteSub(o);
 /* Estado automático según los datos ingresados (pedido de Laura). Solo aprobación, recepción y novedad se marcan a mano. */
+/* Factura electrónica registrada pero no verificada con el PDF (cuenta de cobro y documento soporte no se pueden verificar). Los pedidos cerrados antes de esta regla llevan cierreAnt y no se tocan. */
+const facSinVer=o=>!o.cierreAnt&&activos(o).some(i=>i.fac&&(i.facTipo||TIPODOC[0])===TIPODOC[0]&&!(o.facs||{})[i.fac]?.ok);
 function estado(o){if(o.anulada)return"anulado";if(o.dev)return"devuelto";const it=activos(o);
  if(o.aprob&&o.aprob.ok===false)return"rechazado";if(!o.aprob?.ok)return"por-aprobar";
  if(!it.length)return"anulado";
  /* Si todo ya llegó, manda la recepción (pedidos antiguos recibidos sin OC o sin proveedor en la base) */
- if(it.every(i=>i.rec)){if(it.some(i=>i.rec.estado==="nov"&&!i.sol))return"con-novedad";if(it.every(i=>i.fac))return"cerrado";return it.some(i=>i.sol)?"novedad-resuelta":"recibido"}
+ if(it.every(i=>i.rec)){if(it.some(i=>i.rec.estado==="nov"&&!i.sol))return"con-novedad";if(it.every(i=>i.fac)&&!facSinVer(o))return"cerrado";return it.some(i=>i.sol)?"novedad-resuelta":"recibido"}
  const cotizado=it.every(i=>i.prov&&+i.precio>0);
  /* Compra parcial: ya se pagó (o quedó a crédito) una parte de los artículos y el resto sigue en trámite */
  if(compraParcial(o,it,cotizado))return"compra-parcial";
@@ -657,6 +659,7 @@ function pendientes(){const me=ME(),L=[],C=[];
   if(S.gestion){if(e==="aprobado")C.push([id,"Cotizar"]);else if(e==="en-cotizacion")C.push([id,"Terminar cotización"]);else if(e==="cotizado")C.push([id,"Registrar soporte del precio (cotización u OC)"]);else if(e==="con-novedad")C.push([id,"Resolver la novedad"]);else if(e==="devuelto"&&o.dev?.rol==="gerencia")C.push([id,"Gerencia lo devolvió: "+String(o.dev.motivo||"").slice(0,60)]);
    else if(e==="compra-parcial"){const f=activos(o).filter(i=>!["pagado","credito"].includes(i.prov?(o.pagos||{})[i.prov]?.estado:""));if(f.some(i=>!(i.prov&&+i.precio>0)))C.push([id,"Cotizar lo que falta (compra parcial)"]);else if(f.some(i=>!i.oc))C.push([id,"Soporte del precio de lo que falta"])}
    if(["soportado","compra-parcial","comprado","despachado","recibido","novedad-resuelta"].includes(e)&&factura(o)!=="ok")C.push([id,"Registrar factura"]);
+  else if(["recibido","novedad-resuelta"].includes(e)&&facSinVer(o))C.push([id,"Verificar la factura con el PDF"]);
    }
   if(o.sol===me&&["comprado","compra-parcial","despachado"].includes(e))L.push([id,"Confirmar que llegó"]);
   if(o.sol===me&&e==="rechazado"&&!o.visto)L.push([id,"Fue rechazado: revisa el motivo"]);
