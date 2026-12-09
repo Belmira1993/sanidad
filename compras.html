@@ -946,22 +946,22 @@ function abrirDoc(html,titulo){const w=window.open("","_blank");if(w){w.document
 
 /* Corregir un pedido devuelto: quien pidió ajusta artículos, cantidades y notas, responde y lo reenvía.
    Si lo devolvió Compras vuelve a Compras (la aprobación se mantiene); si lo devolvió el jefe, vuelve al jefe. */
-function dlgCorregir(id){const o0=ords().get(id);if(!o0||!o0.dev)return;const o=JSON.parse(JSON.stringify(o0)),A=[...arts()].filter(([,d])=>!d.unido);
+function dlgCorregir(id,directo){const o0=ords().get(id);if(!o0||(!o0.dev&&!directo))return;if(directo&&(o0.dev||estado(o0)!=="por-aprobar"))return;const o=JSON.parse(JSON.stringify(o0)),A=[...arts()].filter(([,d])=>!d.unido);
  const its=(o.items||[]).map((it,i)=>[it,i]).filter(([it])=>!it.anulado);
  const fila=(it,i)=>`<div class="it-row" data-orig="${i??""}"><label class="f a">Artículo<input class="it-art" list="arts-c" autocomplete="off" value="${esc(it?artNom(it):"")}"></label>
   <label class="f c">Cantidad<input class="it-cant" type="number" min="0" step="any" inputmode="decimal" value="${it?esc(it.cant):""}"></label><label class="f u">Unidad<input class="it-u" list="unids-c" value="${esc(it?.u||"unidad")}"></label>
   <label class="f n">Nota<input class="it-nota" value="${esc(it?.nota||"")}" placeholder="Referencia, medida, marca, para qué…"></label><button type="button" class="x it-del" aria-label="Quitar">×</button></div>`;
- abrir(`Corregir ${id}`,`<div class="sug"><b>Motivo de la devolución:</b> ${esc(o.dev.motivo)}</div>
+ abrir(directo?`Editar ${id}`:`Corregir ${id}`,`${directo?"":`<div class="sug"><b>Motivo de la devolución:</b> ${esc(o.dev.motivo)}</div>`}
   <h4 class="sec">Artículos</h4><div id="c-items">${its.map(([it,i])=>fila(it,i)).join("")}</div><button type="button" class="btn sm" id="c-mas">+ Agregar otro artículo</button>
   <datalist id="arts-c">${A.map(([,d])=>`<option value="${esc(d.nombre)}">`).join("")}</datalist><datalist id="unids-c">${UNIDADES.map(u=>`<option value="${u}">`).join("")}</datalist>
   <label class="f" style="margin-top:14px">Observaciones del pedido<textarea id="c-nota">${esc(o.nota||"")}</textarea></label>
-  <label class="f" style="margin-top:10px">Respuesta a la devolución<textarea id="c-resp" placeholder="Explica qué corregiste o aclara lo que te preguntaron"></textarea></label>
-  <p class="muted small">${o.dev.rol==="jefe"?"Al reenviarlo vuelve a "+esc(persona(o.jefe))+" para aprobar.":"Al reenviarlo vuelve a Compras; no necesita aprobarse otra vez."}</p>`,
-  '<button class="btn" id="c-cancel">Cancelar</button><button class="btn pri" id="c-ok">Reenviar pedido</button>');
+  ${directo?`<p class="muted small">El pedido sigue esperando la aprobación de ${esc(persona(o.jefe))}.</p>`:`<label class="f" style="margin-top:10px">Respuesta a la devolución<textarea id="c-resp" placeholder="Explica qué corregiste o aclara lo que te preguntaron"></textarea></label>
+  <p class="muted small">${o.dev.rol==="jefe"?"Al reenviarlo vuelve a "+esc(persona(o.jefe))+" para aprobar.":"Al reenviarlo vuelve a Compras; no necesita aprobarse otra vez."}</p>`}`,
+  `<button class="btn" id="c-cancel">Cancelar</button><button class="btn pri" id="c-ok">${directo?"Guardar cambios":"Reenviar pedido"}</button>`);
  const bind=r=>{r.querySelector(".it-del").onclick=()=>{if($("#c-items").children.length>1)r.remove()}};$("#c-items").querySelectorAll(".it-row").forEach(bind);
  $("#c-mas").onclick=()=>{$("#c-items").insertAdjacentHTML("beforeend",fila(null,null));const r=$("#c-items").lastElementChild;bind(r);r.querySelector(".it-art").focus()};
  $("#c-cancel").onclick=()=>dlgOrden(id);
- $("#c-ok").onclick=ev=>guardando(ev.target,async()=>{const resp=$("#c-resp").value.trim();if(!resp)throw{message:"Escribe la respuesta a la devolución."};
+ $("#c-ok").onclick=ev=>guardando(ev.target,async()=>{const resp=directo?"":$("#c-resp").value.trim();if(!directo&&!resp)throw{message:"Escribe la respuesta a la devolución."};
   const me=ME(),n=JSON.parse(JSON.stringify(o0)),usados=new Set(),nuevos=[];
   for(const r of $("#c-items").children){const t=r.querySelector(".it-art").value.trim(),c=+String(r.querySelector(".it-cant").value).replace(",",".");if(!t&&!c)continue;
    if(!t)throw{message:"Falta el nombre de un artículo."};if(!(c>0))throw{message:`Falta la cantidad de “${t}”.`};
@@ -973,9 +973,9 @@ function dlgCorregir(id){const o0=ords().get(id);if(!o0||!o0.dev)return;const o=
   if(!usados.size&&!nuevos.length)throw{message:"Deja al menos un artículo."};
   its.forEach(([,i])=>{if(!usados.has(i))n.items[i].anulado={por:me,fecha:hoy(),motivo:"Quitado al corregir el pedido"}});
   n.items.push(...nuevos);const nota=$("#c-nota").value.trim();if(nota)n.nota=nota;else delete n.nota;
-  n.devs=[...(n.devs||[]),{...n.dev,resp:{fecha:hoy(),txt:resp}}];delete n.dev;
+  if(!directo){n.devs=[...(n.devs||[]),{...n.dev,resp:{fecha:hoy(),txt:resp}}];delete n.dev}
   const fr=await DB.fresco(COL.ord,id);if(fr&&JSON.stringify(fr)!==JSON.stringify(o0)){toast("El pedido cambió mientras lo corregías. Se recargó: revisa y vuelve a intentar.",6000);dlgOrden(id);return}
-  await DB.set(COL.ord,id,n);toast(o0.dev.rol==="jefe"?"Pedido reenviado al jefe.":"Pedido reenviado a Compras.");dlg.close();render()})}
+  await DB.set(COL.ord,id,n);toast(directo?"Pedido actualizado.":o0.dev.rol==="jefe"?"Pedido reenviado al jefe.":"Pedido reenviado a Compras.");dlg.close();render()})}
 function dlgNuevo(){const L=centros().filter(c=>c.activo!==false),A=[...arts()].filter(([,d])=>!d.unido);
  const filaHTML=k=>`<div class="it-row" data-k="${k}"><label class="f a">Artículo<input class="it-art" list="arts-l" autocomplete="off" placeholder="Escribe y elige"></label>
   <label class="f c">Cantidad<input class="it-cant" type="number" min="0" step="any" inputmode="decimal"></label><label class="f u">Unidad<input class="it-u" list="unids" value="unidad"></label>
@@ -1187,6 +1187,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
  if(ger&&(o.items||[]).some(x=>x.cambio?.estado==="pendiente"))acciones.push((o.items||[]).map((x,i)=>x.cambio?.estado==="pendiente"?`<div class="cambio-ap"><span><b>${esc(artNom(x))}</b>: cambio de precio ${peso(x.cambio.ant)} → ${peso(x.cambio.nuevo)} por ${esc(x.u)} (${esc(persona(x.cambio.por))}: ${esc(x.cambio.motivo)})</span><button class="btn pri sm" data-cap="${i}" data-v="1">Aprobar cambio</button><button class="btn danger sm" data-cap="${i}" data-v="0">No aprobar</button></div>`:"").join(""));
  if(e==="por-aprobar"&&(esJefe||ger))acciones.push('<button class="btn pri" data-ap="1">Aprobar</button><button class="btn danger" data-ap="0">Rechazar</button>');
  if(e==="devuelto"&&dueno&&o.dev?.rol!=="gerencia")acciones.push('<button class="btn pri" id="o-corr">Corregir y reenviar</button>');
+ if(e==="por-aprobar"&&dueno)acciones.push('<button class="btn pri" id="o-edit" title="Cambiar artículos, cantidades o notas mientras el jefe no lo aprueba">Editar pedido</button>');
  if(e==="en-cotizacion"&&ger&&totOrden(o)>=TOPE_GERENCIA&&gerPide(o))acciones.push('<p class="sug">Lo ya cotizado llega a $1.000.000'+(o.ger?.ok?' (aprobaste hasta '+peso(o.ger.monto)+')':'')+'. Aprueba el gasto para que Compras pueda programar sus pagos, o devuélvelo para corregir.</p><button class="btn pri" data-gap="1">Aprobar el gasto</button><button class="btn" data-gdev title="Compras corrige el mismo pedido y lo reenvía">Devolver para corregir</button>');
  if(e==="por-aprobar-gerencia"&&ger)acciones.push('<button class="btn pri" data-gap="1">Aprobar el gasto</button><button class="btn" data-gdev title="Compras corrige el mismo pedido y lo reenvía">Devolver para corregir</button>'+(o.ger?.ok?'':'<button class="btn danger" data-gap="0" title="Cierra el pedido">No aprobar (cerrar)</button>'));
  if(e==="devuelto"&&o.dev?.rol==="gerencia"&&(G||ger))acciones.push('<button class="btn pri" id="o-gresp">Responder y reenviar a Gerencia</button>');
@@ -1257,7 +1258,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
  if($("#o-dev"))$("#o-dev").onclick=async ev=>{const m=await pedir("Devolver a quien pidió","¿Qué falta o qué debe aclarar? (lo verá "+quien(o)+")");if(!m)return;
   await guardando(ev.target,()=>guardar(n=>{n.dev={por:me,rol:G?"compras":"jefe",fecha:hoy(),motivo:m}},"Pedido devuelto."));
   if(o.sol&&ords().get(id)?.dev){const txt=`Hola, te devolví el pedido ${id}: ${m}. Corrígelo y reenvíalo aquí: ${enlace(id)}`;abrir(`Pedido ${id} devuelto`,`<p>Quedó devuelto a <b>${esc(quien(o))}</b> con el motivo:</p><p class="o-nota">${esc(m)}</p><p class="muted small">Le llega el aviso en la app. Si quieres, avísale también por WhatsApp:</p><a class="btn pri" href="${wa(txt)}" target="_blank" rel="noopener">Avisar por WhatsApp</a>`,'<button class="btn" data-cerrar>Listo</button>')}};
- if($("#o-corr"))$("#o-corr").onclick=()=>dlgCorregir(id);
+ if($("#o-corr"))$("#o-corr").onclick=()=>dlgCorregir(id);if($("#o-edit"))$("#o-edit").onclick=()=>dlgCorregir(id,true);
  if($("#o-anular"))$("#o-anular").onclick=async ev=>{const m=await pedir("Anular el pedido","Motivo (queda registrado; el pedido no se borra)");if(m)guardando(ev.target,()=>guardar(n=>{n.anulada={por:me,fecha:hoy(),motivo:m}},"Pedido anulado."))};
  dlg.querySelectorAll('[data-k="tot"]').forEach(t=>t.oninput=()=>{const i=+t.dataset.i,it=o.items[i],a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fac=a?.factor||1;
   const iva=+dlg.querySelector(`[data-i="${i}"][data-k="iva"]`).value,tot=+t.value;if(tot>0&&+it.cant>0){const pu=tot/(1+iva/100)/it.cant;dlg.querySelector(`[data-i="${i}"][data-k="pUni"]`).value=+(up?pu/fac:pu).toFixed(2)}});
@@ -1500,7 +1501,10 @@ function listosPago(){const EP=estadoPagos(),L=[];const hoyD=hoy();
    const f0=its.map(i=>i.ocFecha).filter(Boolean).sort()[0]||o.fecha,dias=Math.round((Date.parse(hoyD)-Date.parse(f0))/864e5);
    const vence=pg.estado==="credito"&&pg.fecha?pg.fecha:null,venc=vence?Math.round((Date.parse(vence)-Date.parse(hoyD))/864e5):null;
    L.push({key,id,o,nit,its,lq,neto,pagado,saldo,dias,vence,venc,fac:[...new Set(its.map(i=>i.fac).filter(Boolean))]})}}
- return L.sort((a,b)=>(a.venc??9999)-(b.venc??9999)||b.dias-a.dias)}
+ return L.sort((a,b)=>nomProv(a.nit).localeCompare(nomProv(b.nit),"es",{sensitivity:"base"})||String(a.id).localeCompare(String(b.id)))}
+function nomProv(nit){return String(provs().get(nit)?.nombre||nit)}
+/* Cantidad en pesos escrita a mano (con $ y puntos de miles): se queda solo con los dígitos */
+const pesosDe=s=>Math.round(+String(s).replace(/[^\d]/g,"")||0);
 const ESTP={programado:["Por pagar","info"],pagado:["Pagado","ok"],diferencia:["Con diferencia","bad"]};
 function vPagos(){const w=cargando(COL.ord,COL.prov,COL.art,COL.cfg,COL.pag,...(S.verCuentas?[COL.cta]:[]));if(w)return w;limpiarSoportes();
  const pg=S.pg,sm=semana(hoy()),pres=(DB.docs(COL.cfg).get("presupuestos")||{})[sm.k],tab=S.gestion?pg.tab:"lotes";
@@ -1508,18 +1512,18 @@ function vPagos(){const w=cargando(COL.ord,COL.prov,COL.art,COL.cfg,COL.pag,...(
  let h=`<div class="row hrow"><h2 style="color:var(--brand)">Pagos</h2><span class="spacer"></span>${S.gestion?'<button class="btn sm" data-pgret>Tabla de retenciones</button>':""}</div>${tabs}`;
  if(tab==="prog"){const L=listosPago();for(const k of [...pg.sel.keys()])if(!L.some(x=>x.key===k))pg.sel.delete(k);const sel=[...pg.sel].reduce((a,[k,b])=>a+b-Math.min(+pg.cr.get(k)?.v||0,b),0),queda=pres?pres.valor-sel:null;
   h+=`<div class="panel pg-bar"><div><span class="muted small">Semana ${sm.n} · ${fecha(sm.desde)} al ${fecha(sm.hasta)}</span>
-   ${S.rol==="admin"?`<label class="pg-pres">Presupuesto de la semana <input class="inp" id="pg-pres" type="number" min="0" step="1000" value="${pres?pres.valor:""}" placeholder="$"> <button class="btn sm pri" data-pgpres>Guardar</button></label>`:`<b>Presupuesto: ${pres?peso(pres.valor):"<span class='warn-t'>Gerencia aún no lo ha definido</span>"}</b>`}</div>
+   ${S.rol==="admin"?`<label class="pg-pres">Presupuesto de la semana <input class="inp" id="pg-pres" type="text" inputmode="numeric" value="${pres?peso(pres.valor):""}" placeholder="$"> <button class="btn sm pri" data-pgpres>Guardar</button></label>`:`<b>Presupuesto: ${pres?peso(pres.valor):"<span class='warn-t'>Gerencia aún no lo ha definido</span>"}</b>`}</div>
    <div class="pg-sum"><span>Seleccionado <b>${peso(sel)}</b></span>${queda!=null?`<span>Queda <b class="${queda<0?"bad-t":""}">${peso(queda)}</b></span>`:""}</div></div>
    ${queda!=null&&queda<0?`<p class="sug">La selección pasa el presupuesto de la semana por ${peso(-queda)}.</p>`:""}
-   <p class="ro-note">Compras con OC o cotización (la factura se registra después), con saldo por pagar. Si lo cotizado de un pedido llega a $1.000.000, espera la aprobación de Gerencia. Las vencidas y las más antiguas salen primero. El valor a pagar ya descuenta las retenciones; puedes pagar una parte (abono) y el saldo queda para otra semana.</p>
+   <p class="ro-note">Compras con OC o cotización (la factura se registra después), con saldo por pagar. Si lo cotizado de un pedido llega a $1.000.000, espera la aprobación de Gerencia. Los proveedores salen en orden alfabético. El valor a pagar ya descuenta las retenciones; puedes pagar una parte (abono) y el saldo queda para otra semana.</p>
    <div class="panel">${L.length?L.map(x=>{const v=pg.sel.get(x.key),op=pg.opt.get(x.key)||{},p=provs().get(x.nit)||{nombre:x.nit},c=ctas().get(x.nit);
     return`<div class="pgl${v!=null?" on":""}"><label class="pgl-c"><input type="checkbox" data-pgsel="${x.key}"${v!=null?" checked":""}></label>
      <div class="pgl-t"><b>${esc(p.nombre)}</b><span class="sub">${esc(x.id)} · ${x.fac.length?x.fac.map(esc).join(", "):"factura pendiente (se registra después)"} · ${x.dias===1?"1 día":x.dias+" días"} desde el soporte del precio${x.vence?` · <span class="${x.venc<0?"bad-t":""}">${x.venc<0?"vencida hace "+(-x.venc)+" días":"vence "+fecha(x.vence)}</span>`:""}${c?` · ${esc(c.banco||"")} ${esc(c.numero)}`:' · <span class="warn-t">sin cuenta registrada</span>'}</span>
       <span class="sub">Factura ${peso(x.lq.total)} · retención ${peso(x.lq.rf)}${x.lq.riva?" · reteIVA "+peso(x.lq.riva):""}${x.lq.rica?" · reteICA "+peso(x.lq.rica):""}${x.pagado?" · abonado "+peso(x.pagado):""} · <b>saldo ${peso(x.saldo)}</b>
        <label class="mini"><input type="checkbox" data-pgopt="${x.key}" data-k="riva"${op.riva?" checked":""}> ReteIVA</label><label class="mini"><input type="checkbox" data-pgopt="${x.key}" data-k="rica"${op.rica?" checked":""}> ReteICA</label></span>
       ${x.lq.avisos.length?`<span class="sub warn-t">${x.lq.avisos.map(esc).join(" · ")}</span>`:""}</div>
-     <label class="f pgl-v">A pagar<input class="inp" type="number" min="1" max="${x.saldo}" step="1" data-pgval="${x.key}" value="${v??x.saldo}"${v==null?" disabled":""}></label>
-     ${v!=null?(cr=>`<div class="pgl-cr"><label class="f">Saldo a favor por cruzar<input class="inp" type="number" min="0" max="${v}" step="1" data-pgcr="${x.key}" value="${cr.v||""}" placeholder="$ (opcional)"></label>
+     <label class="f pgl-v">A pagar<input class="inp" type="text" inputmode="numeric" data-pgval="${x.key}" value="${peso(v??x.saldo)}"${v==null?" disabled":""}></label>
+     ${v!=null?(cr=>`<div class="pgl-cr"><label class="f">Saldo a favor por cruzar<input class="inp" type="text" inputmode="numeric" data-pgcr="${x.key}" value="${cr.v?peso(cr.v):""}" placeholder="$ (opcional)"></label>
       <label class="f">Motivo (nota crédito, anticipo, pago de más…)<input class="inp" data-pgcm="${x.key}" value="${esc(cr.m||"")}"></label>
       ${+cr.v>0?`<span class="sub">Contabilidad aprueba el cruce al registrar el pago. Por transferir: <b>${peso(Math.max(0,v-Math.min(+cr.v,v)))}</b>. El pendiente sigue en «Programar pagos» para otra semana.</span>`:""}</div>`)(pg.cr.get(x.key)||{}):""}</div>`}).join(""):'<p class="muted">No hay compras listas para pago (necesitan OC o cotización y factura registrada).</p>'}</div>
    <div class="row pg-acc"><button class="btn" data-pgxls${pg.sel.size?"":" disabled"}>Exportar a Excel</button><span class="spacer"></span><button class="btn pri" data-pgenv${pg.sel.size?"":" disabled"}>Enviar a Contabilidad (${pg.sel.size} · ${peso(sel)})</button></div>`;
@@ -1561,9 +1565,9 @@ async function exportarPedido(id,o){const X=await cargarXLSX(),e=estado(o);
  for(const n of fleteNits(o)){const f=fleteDe(o,n);data.push(["Flete","Flete"+(f.cot?" (cotización "+f.cot+")":""),"",1,"Servicio",provs().get(n)?.nombre||n,n,f.cot||"","",f.v,f.iva,Math.round(f.v*(1+f.iva/100)),"","","",""])}
  const ws=X.utils.aoa_to_sheet(data);ws["!cols"]=[{wch:16},{wch:36},{wch:22},{wch:10},{wch:9},{wch:30},{wch:12},{wch:14},{wch:20},{wch:13},{wch:6},{wch:14},{wch:22},{wch:12},{wch:20},{wch:26}];
  const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Pedido");X.writeFile(wb,`Pedido ${id}.xlsx`)}
-async function exportarPagos(filas,nombre){const X=await cargarXLSX();const data=[["Proveedor","NIT","Banco","Tipo de cuenta","Cuenta","Pedido","Factura","Valor factura","Retención en la fuente","ReteIVA","ReteICA","Valor a pagar","Saldo a favor por cruzar (Contabilidad aprueba)","Valor a transferir"]];
+async function exportarPagos(filas,nombre){const X=await cargarXLSX();filas=[...filas].sort((a,b)=>nomProv(a.nit).localeCompare(nomProv(b.nit),"es",{sensitivity:"base"})||String(a.ord).localeCompare(String(b.ord)));const data=[["Proveedor","NIT","Banco","Tipo de cuenta","Cuenta","Pedido","Factura","Valor factura","Retención en la fuente","ReteIVA","ReteICA","Valor a pagar","Saldo a favor por cruzar (Contabilidad aprueba)","Valor a transferir"]];
  for(const f of filas){const p=provs().get(f.nit)||{},c=ctas().get(f.nit)||{};data.push([p.nombre||f.nit,f.nit,c.banco||"",c.tipoCuenta||"",c.numero||"",f.ord,(f.fac||[]).join(", "),f.total,f.rf,f.riva||0,f.rica||0,f.valor,f.cruce?.valor||0,f.valor-(f.cruce?.valor||0)])}
- const ws=X.utils.aoa_to_sheet(data);ws["!cols"]=[{wch:34},{wch:13},{wch:14},{wch:10},{wch:16},{wch:10},{wch:16},{wch:13},{wch:12},{wch:9},{wch:9},{wch:13},{wch:20},{wch:14}];const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Pagos");X.writeFile(wb,nombre+".xlsx")}
+ const ws=X.utils.aoa_to_sheet(data);for(let r=1;r<data.length;r++)for(let k=7;k<=13;k++){const ce=ws[X.utils.encode_cell({r,c:k})];if(ce&&typeof ce.v==="number")ce.z='"$"#,##0'}ws["!cols"]=[{wch:34},{wch:13},{wch:14},{wch:10},{wch:16},{wch:10},{wch:16},{wch:13},{wch:12},{wch:9},{wch:9},{wch:13},{wch:20},{wch:14}];const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Pagos");X.writeFile(wb,nombre+".xlsx")}
 const filaLote=x=>{const valor=Math.min(Math.round(S.pg.sel.get(x.key)||x.saldo),x.saldo),c=S.pg.cr.get(x.key),cv=Math.min(Math.round(+c?.v||0),valor);
  return{ord:x.id,nit:x.nit,fac:x.fac,total:x.lq.total,sub:x.lq.sub,iva:x.lq.iva,rf:x.lq.rf,riva:x.lq.riva,rica:x.lq.rica,neto:x.neto,saldo:x.saldo,valor,estado:"programado",...(cv>0?{cruce:{valor:cv,motivo:(c.m||"").trim(),por:ME(),fecha:hoy()}}:{})}};
 /* Comprobantes: se guardan máximo 30 días (solo sirven para enviarlos al proveedor) */
@@ -1616,12 +1620,12 @@ function dlgRetenciones(){const c=retCfg(),ed=S.gestion;
 function enlazarPagos(){const pg=S.pg;
  document.querySelectorAll("[data-pgtab]").forEach(b=>b.onclick=()=>{pg.tab=b.dataset.pgtab;render()});
  document.querySelectorAll("[data-pgret]").forEach(b=>b.onclick=dlgRetenciones);
- const pr=document.querySelector("[data-pgpres]");if(pr)pr.onclick=()=>guardando(pr,async()=>{const v=Math.round(+$("#pg-pres").value);if(!(v>0))throw{message:"Escribe el presupuesto."};const sm=semana(hoy()),cur=DB.docs(COL.cfg).get("presupuestos")||{};await DB.set(COL.cfg,"presupuestos",{...cur,[sm.k]:{valor:v,por:ME(),fecha:hoy()}});toast("Presupuesto de la semana guardado.");render()});
+ const pr=document.querySelector("[data-pgpres]");if(pr)pr.onclick=()=>guardando(pr,async()=>{const v=pesosDe($("#pg-pres").value);if(!(v>0))throw{message:"Escribe el presupuesto."};const sm=semana(hoy()),cur=DB.docs(COL.cfg).get("presupuestos")||{};await DB.set(COL.cfg,"presupuestos",{...cur,[sm.k]:{valor:v,por:ME(),fecha:hoy()}});toast("Presupuesto de la semana guardado.");render()});
  document.querySelectorAll("[data-pgsel]").forEach(c=>c.onchange=()=>{const k=c.dataset.pgsel,x=listosPago().find(y=>y.key===k);if(c.checked)pg.sel.set(k,x.saldo);else{pg.sel.delete(k);pg.cr.delete(k)}render()});
  document.querySelectorAll("[data-pgopt]").forEach(c=>c.onchange=()=>{const k=c.dataset.pgopt,o=pg.opt.get(k)||{};o[c.dataset.k]=c.checked;pg.opt.set(k,o);if(pg.sel.has(k)){const x=listosPago().find(y=>y.key===k);if(x)pg.sel.set(k,Math.min(pg.sel.get(k),x.saldo))}render()});
- document.querySelectorAll("[data-pgcr]").forEach(i=>i.onchange=()=>{const k=i.dataset.pgcr,c=pg.cr.get(k)||{},v=Math.max(0,Math.min(Math.round(+i.value||0),pg.sel.get(k)||0));pg.cr.set(k,{...c,v});render()});
+ document.querySelectorAll("[data-pgcr]").forEach(i=>i.onchange=()=>{const k=i.dataset.pgcr,c=pg.cr.get(k)||{},v=Math.max(0,Math.min(pesosDe(i.value),pg.sel.get(k)||0));pg.cr.set(k,{...c,v});render()});
  document.querySelectorAll("[data-pgcm]").forEach(i=>i.onchange=()=>{const k=i.dataset.pgcm;pg.cr.set(k,{...(pg.cr.get(k)||{v:0}),m:i.value})});
- document.querySelectorAll("[data-pgval]").forEach(i=>i.onchange=()=>{const k=i.dataset.pgval,x=listosPago().find(y=>y.key===k),v=Math.max(1,Math.min(Math.round(+i.value||0),x.saldo));pg.sel.set(k,v);render()});
+ document.querySelectorAll("[data-pgval]").forEach(i=>i.onchange=()=>{const k=i.dataset.pgval,x=listosPago().find(y=>y.key===k),v=Math.max(1,Math.min(pesosDe(i.value),x.saldo));pg.sel.set(k,v);render()});
  const xl=document.querySelector("[data-pgxls]");if(xl)xl.onclick=()=>{const L=listosPago().filter(x=>pg.sel.has(x.key));exportarPagos(L.map(filaLote),"Pagos semana "+semana(hoy()).n)};
  const en=document.querySelector("[data-pgenv]");if(en)en.onclick=()=>guardando(en,async()=>{const L=listosPago().filter(x=>pg.sel.has(x.key));if(!L.length)return;const sm=semana(hoy());
   const sinM=L.find(x=>+pg.cr.get(x.key)?.v>0&&!(pg.cr.get(x.key).m||"").trim());if(sinM)throw{message:"Escribe el motivo del saldo a favor de "+(provs().get(sinM.nit)?.nombre||sinM.nit)+"."};
