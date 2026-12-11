@@ -1271,6 +1271,8 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
  const puedeEditarPedido=dueno&&(e==="por-aprobar"||e==="devuelto");
  /* Devolver a quien pidió (falta información): Compras antes del soporte del precio; el jefe mientras está por aprobar */
  const puedeDevolver=(G&&["aprobado","en-cotizacion","cotizado"].includes(e)&&!activos(o).some(i=>i.oc||i.rec))||(e==="por-aprobar"&&(esJefe||ger));
+  /* Gerencia lo devolvió a Compras y hay que cambiar artículo o cantidad: Compras se lo pasa a quien pidió (11 dic) */
+  const devAlSol=G&&e==="devuelto"&&o.dev?.rol==="gerencia"&&!activos(o).some(i=>i.oc||i.rec)&&!!o.sol;
  const pv=[...new Set(activos(o).map(i=>i.prov).filter(Boolean))];
  const sinProv=(o.items||[]).map((it,i)=>!it.anulado&&!it.prov&&(+it.precio>0||it.cot||it.oc)?i+1:0).filter(Boolean);
  const inp=(k,i,v,attrs="")=>`<input class="inp" data-i="${i}" data-k="${k}" value="${esc(v??"")}" ${attrs}>`;
@@ -1313,6 +1315,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
  if(e==="en-cotizacion"&&ger&&totOrden(o)>=TOPE_GERENCIA&&gerPide(o))acciones.push('<p class="sug">Lo ya cotizado llega a $1.000.000'+(o.ger?.ok?' (aprobaste hasta '+peso(o.ger.monto)+')':'')+'. Aprueba el gasto para que Compras pueda programar sus pagos, o devuélvelo para corregir.</p><button class="btn pri" data-gap="1">Aprobar el gasto</button><button class="btn" data-gdev title="Compras corrige el mismo pedido y lo reenvía">Devolver para corregir</button>');
  if(e==="por-aprobar-gerencia"&&ger)acciones.push('<button class="btn pri" data-gap="1">Aprobar el gasto</button><button class="btn" data-gdev title="Compras corrige el mismo pedido y lo reenvía">Devolver para corregir</button>'+(o.ger?.ok?'':'<button class="btn danger" data-gap="0" title="Cierra el pedido">No aprobar (cerrar)</button>'));
  if(e==="devuelto"&&o.dev?.rol==="gerencia"&&(G||ger))acciones.push('<button class="btn pri" id="o-gresp">Responder y reenviar a Gerencia</button>');
+  if(devAlSol)acciones.push('<button class="btn" id="o-dev" title="Para que quien pidió cambie el artículo o la cantidad">Devolver a quien pidió</button>');
  const puedeAnular=!["anulado","cerrado"].includes(e)&&(G||(dueno&&(e==="por-aprobar"||e==="devuelto")));
  /* Compra parcial: Compras (o Gerencia) deja para después los artículos menos urgentes; pasan a un pedido nuevo enlazado */
  const puedeDividir=activos(o).length>=2&&(o.items||[]).some(x=>movible(o,x))&&((G&&["aprobado","en-cotizacion","cotizado","soportado","por-pagar","compra-parcial","despachado","por-aprobar-gerencia"].includes(e))||(ger&&e==="por-aprobar-gerencia"));
@@ -1378,7 +1381,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   guardando(b,()=>guardar(n=>{n.items[i].rec={estado:ok?"ok":"nov",fecha:hoy(),por:me};if(nota)n.items[i].rec.nota=nota},ok?"Recepción confirmada.":"Novedad registrada; Compras la verá en sus pendientes."))});
  dlg.querySelectorAll("[data-anit]").forEach(b=>b.onclick=async()=>{if(await pedir("Quitar artículo","Motivo para quitarlo del pedido"))guardando(b,()=>guardar(n=>{n.items[+b.dataset.anit].anulado={por:me,fecha:hoy()}},"Artículo quitado."))});
  if($("#o-dev"))$("#o-dev").onclick=async ev=>{const m=await pedir("Devolver a quien pidió","¿Qué falta o qué debe aclarar? (lo verá "+quien(o)+")");if(!m)return;
-  await guardando(ev.target,()=>guardar(n=>{n.dev={por:me,rol:G?"compras":"jefe",fecha:hoy(),motivo:m}},"Pedido devuelto."));
+  await guardando(ev.target,()=>guardar(n=>{if(n.dev?.rol==="gerencia")n.devs=[...(n.devs||[]),{...n.dev,resp:{fecha:hoy(),txt:"Compras lo devolvió a quien pidió: "+m,por:me}}];n.dev={por:me,rol:G?"compras":"jefe",fecha:hoy(),motivo:m}},"Pedido devuelto."));
   if(o.sol&&ords().get(id)?.dev){const txt=`Hola, te devolví el pedido ${id}: ${m}. Corrígelo y reenvíalo aquí: ${enlace(id)}`;abrir(`Pedido ${id} devuelto`,`<p>Quedó devuelto a <b>${esc(quien(o))}</b> con el motivo:</p><p class="o-nota">${esc(m)}</p><p class="muted small">Le llega el aviso en la app. Si quieres, avísale también por WhatsApp:</p><a class="btn pri" href="${wa(txt)}" target="_blank" rel="noopener">Avisar por WhatsApp</a>`,'<button class="btn" data-cerrar>Listo</button>')}};
  if($("#o-corr"))$("#o-corr").onclick=()=>dlgCorregir(id);if($("#o-edit"))$("#o-edit").onclick=()=>dlgCorregir(id,true);
  if($("#o-anular"))$("#o-anular").onclick=async ev=>{const m=await pedir("Anular el pedido","Motivo (queda registrado; el pedido no se borra)");if(m)guardando(ev.target,()=>guardar(n=>{n.anulada={por:me,fecha:hoy(),motivo:m}},"Pedido anulado."))};
