@@ -1035,7 +1035,7 @@ function docGrupo(g,ccE){const E=empresa(),L=grpDe(g).filter(r=>!r.fuera),nit=L.
  <div class="top"><div><img src="${lg}" alt="Truchas Belmira"><div style="margin-top:6px"><b>${esc(E.nombre)}</b> · NIT ${esc(E.nit)}${E.direccion?"<br>"+esc(E.direccion):""}${E.telefono?" · Tel. "+esc(E.telefono):""}${E.correo?"<br>"+esc(E.correo):""}</div></div>
  <div style="text-align:right"><h1>ORDEN DE PEDIDO</h1><b style="font-size:16px">${esc(g)}</b><br>Fecha: ${fecha(hoy())}<br>Pedidos: ${esc(peds.join(", "))}${ocs.length?"<br>OC World Office: "+esc(ocs.join(", ")):""}${cots.length?"<br>Su cotización: <b>"+esc(cots.join(", "))+"</b>":""}</div></div>
  <div class="box"><div><b>Proveedor</b><br>${esc(p.nombre)}<br>NIT ${esc(nit||"—")}${p.dv?"-"+esc(p.dv):""}${p.direccion?"<br>"+esc(p.direccion):""}${p.municipio?" · "+esc(p.municipio):""}${p.telefono?"<br>Tel. "+esc(p.telefono):""}${p.correo?"<br>"+esc(p.correo):""}</div>
- <div><b>Entregar en</b><br>${ce?esc(ce.nombre)+(ce.direccion?"<br>"+esc(ce.direccion):""):esc(E.nombre)+(E.direccion?"<br>"+esc(E.direccion):"")}<br><small>Compra agrupada de ${peds.length} pedidos: se recibe todo aquí y se reparte a cada finca.</small></div></div>
+ <div><b>Entregar en</b><br>${ce?esc(ce.nombre)+(ce.direccion?"<br>"+esc(ce.direccion):""):esc(E.nombre)+(E.direccion?"<br>"+esc(E.direccion):"")}<br><small>Compra agrupada de ${peds.length} pedidos: se recibe todo aquí y se reparte a cada finca.</small><br><b>Forma de pago:</b> ${esc(fpTxt(fpDe(L[0]?.o,nit)))}</div></div>
  <table><thead><tr><th>Artículo (detalle por pedido y finca)</th><th class="n">Cantidad total</th><th>Unidad</th><th class="n">Precio unitario sin IVA</th><th class="n">IVA</th><th class="n">Total</th></tr></thead><tbody>${filas}</tbody></table>
  <table class="tot"><tr><td>Subtotal</td><td class="n">${peso(sub)}</td></tr><tr><td>IVA</td><td class="n">${peso(iva)}</td></tr><tr><td>Total</td><td class="n">${peso(sub+iva)}</td></tr></table>
  <p class="pie">Por favor citar el número <b>${esc(g)}</b> en la remisión y en la factura electrónica. Puede facturar todo en una sola factura. Precios según su cotización${cots.length?" "+esc(cots.join(", ")):""}. Elaboró: ${esc(persona(ME()))} – Compras.</p>
@@ -1060,7 +1060,7 @@ function docProveedor(id,o,nit,g){const E=empresa(),p=provs().get(nit)||{nombre:
  <div class="top"><div><img src="${lg}" alt="Truchas Belmira"><div style="margin-top:6px"><b>${esc(E.nombre)}</b> · NIT ${esc(E.nit)}${E.direccion?"<br>"+esc(E.direccion):""}${E.telefono?" · Tel. "+esc(E.telefono):""}${E.correo?"<br>"+esc(E.correo):""}</div></div>
  <div style="text-align:right"><h1>ORDEN DE PEDIDO</h1><b style="font-size:16px">${esc(num)}</b><br>Fecha: ${fecha(hoy())}${ocs.length?"<br>OC World Office: "+esc(ocs.join(", ")):""}${(cotC.length||cots.length)?"<br>Su cotización: <b>"+esc([...new Set([...cotC,...cots])].join(", "))+"</b>":""}</div></div>
  <div class="box"><div><b>Proveedor</b><br>${esc(p.nombre)}<br>NIT ${esc(nit)}${p.dv?"-"+esc(p.dv):""}${p.direccion?"<br>"+esc(p.direccion):""}${p.municipio?" · "+esc(p.municipio):""}${p.telefono?"<br>Tel. "+esc(p.telefono):""}${p.correo?"<br>"+esc(p.correo):""}</div>
- <div><b>Entregar en</b><br>${esc(cc.nombre||ccNom(o.cc))}${cc.direccion?"<br>"+esc(cc.direccion):""}<br>Solicitó: ${esc(quien(o))}${o.nota?"<br><small>"+esc(o.nota)+"</small>":""}</div></div>
+ <div><b>Entregar en</b><br>${esc(cc.nombre||ccNom(o.cc))}${cc.direccion?"<br>"+esc(cc.direccion):""}<br>Solicitó: ${esc(quien(o))}${o.nota?"<br><small>"+esc(o.nota)+"</small>":""}<br><b>Forma de pago:</b> ${esc(fpTxt(fpDe(o,nit)))}</div></div>
  <table><thead><tr><th>Artículo</th><th class="n">Cantidad</th><th>Unidad</th><th class="n">Precio unitario sin IVA</th><th class="n">IVA</th><th class="n">Total</th></tr></thead><tbody>${filas}</tbody></table>
  <table class="tot"><tr><td>Subtotal</td><td class="n">${peso(sub)}</td></tr><tr><td>IVA</td><td class="n">${peso(iva)}</td></tr><tr><td>Total</td><td class="n">${peso(sub+iva)}</td></tr></table>
  <p class="pie">Por favor citar el número <b>${esc(num)}</b> en la remisión y en la factura electrónica. Precios según su cotización${cots.length?" "+esc(cots.join(", ")):""}. Elaboró: ${esc(persona(ME()))} – Compras.</p>
@@ -1330,6 +1330,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
    ${it.rec?.estado==="nov"?`<label class="f wide">Solución de la novedad<select class="inp" data-i="${i}" data-k="solTipo"><option value="">Sin resolver</option>${["Reenvío","Nota crédito","Devolución","Se acepta así"].map(t=>`<option${it.sol?.tipo===t?" selected":""}>${t}</option>`).join("")}</select><input class="inp" data-i="${i}" data-k="solTxt" value="${esc(it.sol?.txt||"")}" placeholder="Detalle de la solución" style="margin-top:6px"></label>`:""}
   </div>`:`<dl class="oi-d">${pr?`<dt>Proveedor</dt><dd>${esc(pr.nombre)}</dd>`:""}${it.cot?`<dt>Cotización</dt><dd>${esc(it.cot)}</dd>`:""}${+it.precio>0?`<dt>Precio</dt><dd>${peso(it.precio)} + IVA ${it.iva||0} % por ${esc(it.u)}</dd>`:""}
    ${it.oc?`<dt>${it.ocTipo==="cot"?"Soporte (cotización)":"OC"}</dt><dd>${esc(it.oc)}</dd>`:""}${it.rem?`<dt>Remisión</dt><dd>${esc(it.rem)}</dd>`:""}${it.fac?`<dt>${esc(it.facTipo||"Factura")}</dt><dd>${esc(it.fac)}<br><span class="small">${verFac(o,it)}</span></dd>`:""}${it.sol?`<dt>Solución</dt><dd>${esc(it.sol.tipo)}${it.sol.txt?": "+esc(it.sol.txt):""}</dd>`:""}</dl>`}
+  ${it.recAnt&&!it.rec?`<p class="sug small" style="margin:6px 0 0">Recibido el ${fecha(it.recAnt.fecha)} por ${esc(persona(it.recAnt.por))} con ${fmtN(it.recAnt.cantAnt)} ${esc(it.u)}. Gerencia aprobó un ajuste por factura ${esc(it.recAnt.fac||"")}: ahora son <b>${fmtN(it.cant)} ${esc(it.u)}</b>. ${dueno?"Confirma de nuevo lo que llegó.":"Falta que quien pidió confirme de nuevo."}</p>`:""}
   ${it.rec?`<p class="small muted" style="margin:6px 0 0">Recepción ${fecha(it.rec.fecha)} por ${esc(persona(it.rec.por))}${it.rec.estado==="nov"?`: <b style="color:var(--bad)">${esc(it.rec.nota||"")}</b>`:": completo."}</p>`:""}
   ${dueno&&!it.anulado&&!it.rec&&it.oc?`<div class="row" style="margin-top:8px"><button class="btn sm" data-rec="${i}" data-v="ok">Llegó completo</button><button class="btn sm danger" data-rec="${i}" data-v="nov">Llegó con novedad</button></div>`:""}
   ${(G||puedeEditarPedido)&&!it.anulado&&!it.oc&&activos(o).length>1?`<button class="linkbtn small" data-anit="${i}">Quitar este artículo</button>`:""}</div>`};
@@ -1367,6 +1368,9 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
    ${G||fl?`<div class="fgrid fl-b"><label class="f">Flete (sin IVA)<input class="inp" type="number" min="0" step="any" data-fl="${n}" data-k="v" value="${fl?.v||""}" placeholder="Si la cotización trae flete aparte"${!G||fleteBloq(o)?" disabled":""}></label>
     <label class="f">IVA del flete<select class="inp" data-fl="${n}" data-k="iva"${!G||fleteBloq(o)?" disabled":""}>${[0,19].map(v=>`<option value="${v}"${+(fl?.iva||0)===v?" selected":""}>${v} %</option>`).join("")}</select></label>
     <span class="muted small" style="align-self:end">${fleteBloq(o)?"Gerencia ya aprobó este pedido: para cambiar el flete se necesita a Gerencia. ":""}El flete se paga a este proveedor, se suma al total del pedido y cuenta para el tope de Gerencia.</span></div>`:""}
+   ${(f=>G?`<div class="fgrid"><label class="f">Forma de pago${(o.fp||{})[n]?"":` <span class="muted small">(la del proveedor)</span>`}<select class="inp" data-fp="${n}" data-k="t"><option value="contado"${f.t==="contado"?" selected":""}>Contado (anticipo)</option><option value="credito"${f.t==="credito"?" selected":""}>Crédito</option></select></label>
+    <label class="f">Días de crédito<input class="inp" type="number" min="1" step="1" data-fp="${n}" data-k="d" value="${f.t==="credito"?f.d:30}"></label>
+    <span class="muted small" style="align-self:end">${f.t==="credito"?"A crédito se paga con la factura registrada; sale en Programar pagos con su fecha de vencimiento.":"De contado (anticipo) se paga con el soporte del precio; la factura se registra después."}</span></div>`:`<p class="small" style="margin:4px 0">Forma de pago: ${esc(fpTxt(f))}</p>`)(fpDe(o,n))}
    ${G?`<div class="fgrid"><label class="f">Estado<select class="inp" data-pago="${n}" data-k="estado">${[["pend","Pendiente"],["credito","A crédito"],["parcial","Abonado"],["pagado","Pagado"]].map(([v,t])=>`<option value="${v}"${(p.estado||"pend")===v?" selected":""}>${t}</option>`).join("")}</select></label>
     <label class="f">Comprobante<input class="inp" data-pago="${n}" data-k="comp" value="${esc(p.comp||"")}"></label><label class="f">Fecha de pago o vencimiento<input class="inp" type="date" data-pago="${n}" data-k="fecha" value="${esc(p.fecha||"")}"></label></div>`
    :`<p class="small" style="margin:4px 0">${{pagado:"Pagado",credito:"A crédito"}[p.estado]||"Pendiente"}${p.comp?" · "+esc(p.comp):""}${p.fecha?" · "+fecha(p.fecha):""}</p>`}</div>`}).join("")}`:""}
@@ -1443,6 +1447,9 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
    if(facPend&&n.items.some(it=>!it.anulado&&it.fac===facPend.num)){n.facs={...(n.facs||{}),[facPend.num]:facPend.d};
     if(facPend.aj)for(const[i,c]of Object.entries(facPend.aj))if(n.items[+i]&&!n.items[+i].anulado)n.items[+i].cambio=c}
   if(n.facs){for(const k of Object.keys(n.facs))if(!n.items.some(it=>!it.anulado&&it.fac===k))delete n.facs[k];if(!Object.keys(n.facs).length)delete n.facs}
+   {const FP={...(n.fp||{})};dlg.querySelectorAll('[data-fp][data-k="t"]').forEach(x=>{const nit=x.dataset.fp,t=x.value,d=Math.max(1,Math.round(+(dlg.querySelector(`[data-fp="${nit}"][data-k="d"]`)?.value)||30)),pf=provs().get(nit)?.fp||{},pt=pf.t==="credito"?"credito":"contado",pd=pt==="credito"?(+pf.d||30):0;
+     if(t===pt&&(t==="contado"||d===pd))delete FP[nit];else FP[nit]=t==="credito"?{t,d}:{t}});
+    for(const k of Object.keys(FP))if(!n.items.some(it=>!it.anulado&&it.prov===k))delete FP[k];if(Object.keys(FP).length)n.fp=FP;else delete n.fp}
   const P={...(n.pagos||{})};dlg.querySelectorAll("[data-pago]").forEach(x=>{const nit=x.dataset.pago;P[nit]=P[nit]||{};if(x.value)P[nit][x.dataset.k]=x.value;else delete P[nit][x.dataset.k]});
   for(const k of Object.keys(P))if(!P[k].estado||P[k].estado==="pend"&&!P[k].comp&&!P[k].fecha)delete P[k];if(Object.keys(P).length)n.pagos=P;else delete n.pagos;
   /* Fletes: lo escrito en pantalla, más lo que se pasó desde la cotización o la factura */
@@ -1470,6 +1477,8 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
  dlg.querySelectorAll("[data-ocaj]").forEach(b=>b.onclick=()=>{const i=+b.dataset.ocaj;guardando(b,()=>guardar(n=>{if(n.items[i].ocAjuste){n.items[i].ocAjuste.hecho=hoy();n.items[i].ocAjuste.por=me}},"Listo: OC ajustada en World Office."))});
  dlg.querySelectorAll("[data-cap]").forEach(b=>b.onclick=()=>{const i=+b.dataset.cap,ok=b.dataset.v==="1";guardando(b,()=>guardar(n=>{const it=n.items[i],c=it.cambio;c.estado=ok?"aprobado":"rechazado";c.aprobo=me;c.fechaAprob=hoy();
    if(ok){if(c.nuevo!=null)it.precio=c.nuevo;if(c.cantNueva!=null)it.cant=c.cantNueva;if(c.ivaNuevo!=null)it.iva=c.ivaNuevo;
+    /* Cambió la cantidad de algo ya recibido: quien pidió confirma de nuevo con la cantidad de la factura (la recepción anterior queda en recAnt) */
+    if(c.tipo==="factura"&&c.cantNueva!=null&&+c.cantNueva!==+c.cantAnt&&it.rec){it.recAnt={...it.rec,cantAnt:c.cantAnt,fac:c.fac,...(it.sol?{sol:it.sol}:{})};delete it.rec;delete it.sol}
     /* Ajuste por factura aprobado: la OC de World Office se corrige a mano; el valor aprobado por Gerencia sube con el ajuste */
     if(c.tipo==="factura"&&it.oc&&it.ocTipo!=="cot")it.ocAjuste={oc:it.oc,fac:c.fac,fecha:hoy()};
     if(n.ger?.ok&&n.ger.monto!=null)n.ger.monto=Math.max(+n.ger.monto||0,Math.round(totOrden(n)));else if(!n.ger?.ok&&totOrden(n)>=TOPE_GERENCIA)n.ger={ok:true,por:me,fecha:hoy(),monto:Math.round(totOrden(n)),motivo:"Aprobado con el ajuste por factura "+(c.fac||"")}}
@@ -1660,16 +1669,23 @@ function estadoPagos(){const M=new Map();if(!DB.listo(COL.pag))return M;
   e.lineas.push({lid,k,x,fecha:l.fecha});if(x.estado==="programado")e.prog+=+x.valor||0;if(x.pago)e.pagado+=+x.pago.valor||0;
   if(x.dif?.estado==="conciliada"&&x.dif.accion==="corregir"&&x.dif.nuevo!=null)e.ajuste=+x.dif.nuevo});return M}
 /* Lo que ya se puede pasar a pago: compra hecha (OC o cotización) y factura registrada, con saldo */
+/* Forma de pago (11 dic): contado = anticipo (se paga con el soporte del precio, la factura llega después); crédito = se paga con la factura, a N días.
+   La ficha del proveedor trae la habitual (prov.fp) y cada pedido la puede cambiar para ese proveedor (o.fp[nit]). Sin dato: contado, como antes. */
+const fpDe=(o,nit)=>{const f=(o?.fp||{})[nit]||provs().get(nit)?.fp||{};return{t:f.t==="credito"?"credito":"contado",d:f.t==="credito"?(+f.d||30):0}};
+const fpTxt=f=>f.t==="credito"?`Crédito a ${f.d} días`:"Contado (anticipo)";
+const masDias=(f,d)=>{const x=new Date(f+"T12:00:00");x.setDate(x.getDate()+d);return x.toISOString().slice(0,10)};
 function listosPago(){const EP=estadoPagos(),L=[];const hoyD=hoy();
  for(const[id,o]of ords()){const e=estado(o);if(["anulado","rechazado","por-aprobar"].includes(e))continue;
   /* Con el total en $1.000.000 o más solo salen los proveedores que Gerencia ya aprobó (o que ya empezaron a pagarse); lo agregado después sale mientras sume menos de $1.000.000 sobre lo aprobado */
   const tope=totOrden(o)>=TOPE_GERENCIA;
   for(const nit of [...new Set(activos(o).map(i=>i.prov).filter(Boolean))]){const its=activos(o).filter(i=>i.prov===nit);if(!its.length||!its.every(i=>i.oc))continue;if(its.some(i=>i.cambio?.estado==="pendiente"))continue;
+   const fp=fpDe(o,nit);if(fp.t==="credito"&&!its.every(i=>i.fac))continue;
    const pg=(o.pagos||{})[nit]||{},ep=EP.get(id+"|"+nit);if(pg.estado==="pagado"&&!ep)continue;if(ep?.prog)continue;if(tope&&!pg.estado&&!ep?.pagado&&!(o.ger?.ok&&(!gerPide(o)||!o.ger.its||its.every(i=>o.ger.its.includes(o.items.indexOf(i))))))continue;
    const key=id+"|"+nit,op=S.pg.opt.get(key)||{},lq=liquidar(o,nit,op,id),neto=ep?.ajuste??lq.neto,pagado=ep?.pagado||0,saldo=Math.round(neto-pagado);if(saldo<=0)continue;
    const f0=its.map(i=>i.ocFecha).filter(Boolean).sort()[0]||o.fecha,dias=Math.round((Date.parse(hoyD)-Date.parse(f0))/864e5);
-   const vence=pg.estado==="credito"&&pg.fecha?pg.fecha:null,venc=vence?Math.round((Date.parse(vence)-Date.parse(hoyD))/864e5):null;
-   L.push({key,id,o,nit,its,lq,neto,pagado,saldo,dias,vence,venc,fac:[...new Set(its.map(i=>i.fac).filter(Boolean))]})}}
+   const fFac=fp.t==="credito"?its.map(i=>(o.facs||{})[i.fac]?.fecha||(o.facs||{})[i.fac]?.ver).filter(Boolean).sort()[0]:null;
+   const vence=pg.estado==="credito"&&pg.fecha?pg.fecha:(fp.t==="credito"&&fFac?masDias(fFac,fp.d):null),venc=vence?Math.round((Date.parse(vence)-Date.parse(hoyD))/864e5):null;
+   L.push({key,id,o,nit,its,lq,neto,pagado,saldo,dias,vence,venc,fp,fac:[...new Set(its.map(i=>i.fac).filter(Boolean))]})}}
  return L.sort((a,b)=>nomProv(a.nit).localeCompare(nomProv(b.nit),"es",{sensitivity:"base"})||String(a.id).localeCompare(String(b.id)))}
 /* Filtro de «Programar pagos»: busca en proveedor, NIT, pedido, OC, cotización y factura. Solo cambia lo que se ve: lo marcado (S.pg.sel) sigue marcado */
 function coincidePago(x,q){const t=norm(q).split(" ").filter(Boolean);if(!t.length)return true;
@@ -1694,7 +1710,7 @@ function vPagos(){const w=cargando(COL.ord,COL.prov,COL.art,COL.cfg,COL.pag,...(
    ${ocu?`<p class="sug">${ocu===1?"1 línea marcada no se ve":ocu+" líneas marcadas no se ven"} por el filtro; igual cuenta${ocu===1?"":"n"} en el total y se envía${ocu===1?"":"n"} a Contabilidad. <button class="btn sm" data-pgqx>Ver todas</button></p>`:""}
    <div class="panel">${Lv.length?Lv.map(x=>{const v=pg.sel.get(x.key),op=pg.opt.get(x.key)||{},p=provs().get(x.nit)||{nombre:x.nit},c=ctas().get(x.nit);
     return`<div class="pgl${v!=null?" on":""}"><label class="pgl-c"><input type="checkbox" data-pgsel="${x.key}"${v!=null?" checked":""}></label>
-     <div class="pgl-t"><b>${esc(p.nombre)}</b><span class="sub">${esc(x.id)} · ${x.fac.length?x.fac.map(esc).join(", "):"factura pendiente (se registra después)"} · ${x.dias===1?"1 día":x.dias+" días"} desde el soporte del precio${x.vence?` · <span class="${x.venc<0?"bad-t":""}">${x.venc<0?"vencida hace "+(-x.venc)+" días":"vence "+fecha(x.vence)}</span>`:""}${c?` · ${esc(c.banco||"")} ${esc(c.numero)}`:' · <span class="warn-t">sin cuenta registrada</span>'}</span>
+     <div class="pgl-t"><b>${esc(p.nombre)}</b><span class="sub">${esc(x.id)} · ${x.fac.length?x.fac.map(esc).join(", "):"factura pendiente (se registra después)"} · ${x.fp?.t==="credito"?esc(fpTxt(x.fp)):"contado (anticipo)"} · ${x.dias===1?"1 día":x.dias+" días"} desde el soporte del precio${x.vence?` · <span class="${x.venc<0?"bad-t":""}">${x.venc<0?"vencida hace "+(-x.venc)+" días":"vence "+fecha(x.vence)}</span>`:""}${x.fp?.t==="credito"&&!x.vence?' · <span class="warn-t">sin fecha de factura: léela en PDF para calcular el vencimiento</span>':""}${c?` · ${esc(c.banco||"")} ${esc(c.numero)}`:' · <span class="warn-t">sin cuenta registrada</span>'}</span>
       <span class="sub">Factura ${peso(x.lq.total)} · retención ${peso(x.lq.rf)}${x.lq.riva?" · reteIVA "+peso(x.lq.riva):""}${x.lq.rica?" · reteICA "+peso(x.lq.rica):""}${x.pagado?" · abonado "+peso(x.pagado):""} · <b>saldo ${peso(x.saldo)}</b>
        <label class="mini"><input type="checkbox" data-pgopt="${x.key}" data-k="riva"${op.riva?" checked":""}> ReteIVA</label><label class="mini"><input type="checkbox" data-pgopt="${x.key}" data-k="rica"${op.rica?" checked":""}> ReteICA</label></span>
       ${x.lq.avisos.length?`<span class="sub warn-t">${x.lq.avisos.map(esc).join(" · ")}</span>`:""}</div>
@@ -1878,6 +1894,8 @@ function dlgProv(id,pre){const d=id?provs().get(id):{nombre:"",tipo:""},c=id?cta
  <h4 class="sec">Evaluación y estado</h4>
  <div class="fgrid"><label class="f">Criticidad (F-C-05)<select id="p-crit"${dis}><option value="">Sin clasificar</option>${Object.entries(CRITS).map(([k,[t]])=>`<option value="${k}"${d.crit===k?" selected":""}>${t}</option>`).join("")}</select></label>
   <label class="f">Evaluación<select id="p-evm"${dis}><option value="">Según criticidad</option>${EVALM.map(([m,t])=>`<option value="${m}"${d.evalMeses!=null&&+d.evalMeses===m?" selected":""}>${t}</option>`).join("")}</select></label>
+  <label class="f">Forma de pago habitual<select id="p-fpt"${dis}><option value="contado"${d.fp?.t!=="credito"?" selected":""}>Contado (anticipo)</option><option value="credito"${d.fp?.t==="credito"?" selected":""}>Crédito</option></select><span class="hint">Se propone en cada pedido; Compras la puede cambiar.</span></label>
+  <label class="f">Días de crédito<input id="p-fpd" type="number" min="1" step="1" value="${d.fp?.t==="credito"?+d.fp.d||30:30}"${dis}></label>
   <label class="f">Estado<select id="p-act"${dis}><option value="">Automático (${id&&esActivo(id,{...d,activo:undefined})?"activo":"inactivo"})</option><option value="si"${d.activo===true?" selected":""}>Activo</option><option value="no"${d.activo===false?" selected":""}>Inactivo</option></select>
   <span class="hint">${(()=>{const u=id&&actividad().get(id);return u?"Última compra "+fecha(u.f)+(u.src==="app"?" (app)":" (facturas DIAN)"):"Sin compras registradas"})()}</span></label></div>
  <label class="f" style="margin-top:12px">Nota<input id="p-nota" value="${esc(d.nota||"")}"${dis} placeholder="Opcional"></label>
@@ -1918,9 +1936,10 @@ function dlgProv(id,pre){const d=id?provs().get(id):{nombre:"",tipo:""},c=id?cta
   if(!nom)throw{message:"Escribe la razón social o el nombre."};
   if(!id&&provs().has(nit))throw{message:`Ese NIT ya existe: ${provs().get(nit).nombre}.`};
   const dvTxt=$("#k-dv").value.trim();if(dvTxt&&dvTxt!==String(dvNit(nit)))throw{message:`El dígito de verificación no corresponde al NIT (debería ser ${dvNit(nit)}).`};
-  const EDIT=new Set(["nombre","tipo","nota","fechaRut","crit","evalMeses","activo",...TRIB.map(x=>x[0]),...CONTACTO.map(x=>x[0])]);
+  const EDIT=new Set(["nombre","tipo","nota","fechaRut","crit","evalMeses","activo","fp",...TRIB.map(x=>x[0]),...CONTACTO.map(x=>x[0])]);
   const nd={...Object.fromEntries(Object.entries(d).filter(([k])=>!EDIT.has(k))),nombre:nom.toUpperCase(),tipo:$("#p-tipo").value};
   {const cr=$("#p-crit").value,em=$("#p-evm").value,ac=$("#p-act").value;if(cr)nd.crit=cr;if(em!=="")nd.evalMeses=+em;if(ac)nd.activo=ac==="si"}
+  if($("#p-fpt")?.value==="credito")nd.fp={t:"credito",d:Math.max(1,Math.round(+$("#p-fpd").value||30))};
   const pon=(k,v)=>{v=String(v??"").trim();if(v)nd[k]=v};
   for(const[k]of TRIB)pon(k,$("#t-"+k).value);for(const[k]of CONTACTO)pon(k,$("#k-"+k).value);
   pon("nota",$("#p-nota").value);pon("fechaRut",fechaRut);
