@@ -9,6 +9,8 @@
 <link rel="apple-touch-icon" href="icono-app.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="ayuda.js?v=20261212a"></script>
+<style>.who-m{cursor:pointer}.who-m .who-c{font-size:.7rem;margin-left:2px}</style>
 <style>
 :root{
   --bg:#ECF1F1;--surface:#FFFFFF;--surface-2:#DFE8E8;--ink:#13232A;--ink-2:#4A5D63;--line:#C7D4D5;
@@ -1018,6 +1020,12 @@ async function init(){$("#bell").onclick=verPendientes;
  if(!S.rol){$("#view").innerHTML='<div class="panel"><h2>Sin acceso a Mantenimiento</h2><p class="muted">Tu usuario no tiene asignado este módulo. Pide al administrador que lo revise.</p></div>';return}
  S.gestion=["admin","jefe","director"].includes(S.rol);S.staff=S.gestion||S.rol==="tecnico"||S.rol==="lector";S.sb=sb;AV.iniciar(sb,u.email);
  $("#who").innerHTML=`<b>${esc(u.user_metadata?.nombre||u.email)}</b>${esc(ROLM[S.rol]||S.rol)}`;
+ if(window.BelAyuda){const esAdm=u.app_metadata?.rol==="admin",nom=u.user_metadata?.nombre||u.email;
+  BelAyuda.iniciar({sb,modulo:"mantenimiento",me:{id:u.id,email:u.email,nombre:nom},contexto:()=>({vista:S.vista,abierto:(document.querySelector("dialog[open] .dlg-h h3")?.textContent||"").trim().slice(0,90)})});
+  const abrir=el=>BelAyuda.menu(el,[{t:"Reportar un problema",f:()=>BelAyuda.reportar()},...(esAdm?[{t:"Ver reportes de problemas",f:()=>BelAyuda.verReportes()}]:[])]);
+  const w=$("#who");w.classList.add("who-m");w.setAttribute("role","button");w.tabIndex=0;w.title="Tu cuenta";w.insertAdjacentHTML("beforeend",'<span class="who-c" aria-hidden="true"> ▾</span>');w.onclick=()=>abrir(w);w.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();abrir(w)}};
+  /* En el celular el nombre no se ve: el botón Módulos abre un menú corto con "Cambiar de módulo" y "Reportar un problema" */
+  const mb=document.querySelector(".modbtn");if(mb)mb.addEventListener("click",e=>{if(!matchMedia("(max-width:760px)").matches)return;e.preventDefault();BelAyuda.menu(mb,[{t:"Cambiar de módulo",f:()=>{location.href=mb.href}},{t:"Reportar un problema",f:()=>BelAyuda.reportar()},...(esAdm?[{t:"Ver reportes de problemas",f:()=>BelAyuda.verReportes()}]:[])])})}
  DB=makeDb(sb);
  try{const{data:eq}=await sb.rpc("personal_mant");for(const x of eq||[])S.equipo.set(x.email.toLowerCase(),{...x,email:x.email.toLowerCase()})}catch{}
  for(const c of [COLM.ord,COLM.eq,"compras_config",...(S.staff?[COLM.inv,COLM.mov,COLM.pre,COLM.cfg]:[])])DB.on(c,()=>{if(!dlg.open)render();abrirPendiente()});
