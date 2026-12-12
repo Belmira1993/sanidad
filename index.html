@@ -13,6 +13,8 @@
 <link rel="apple-touch-icon" href="icono-app.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="ayuda.js?v=20261212a"></script>
+<style>.mod-pie{flex-wrap:wrap;row-gap:4px}#mreps.hay{color:var(--warn);font-weight:700}#modulos{overflow-y:auto}</style>
 <style>.av-ban{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#EEF5F7;border:1px solid #CFE3E8;border-radius:12px;padding:12px 14px;margin:0 0 14px}.av-ban>div{flex:1 1 240px;display:flex;flex-direction:column;gap:2px}.av-ban span{font-size:.85rem;color:#4A5A63}
 
 :root{
@@ -285,7 +287,7 @@ body.en-tablero .grid2{margin-bottom:16px}body.en-tablero #nav,body.en-tablero #
     <h1 class="login-t"><span class="logo-wrap"><img class="logo logo-claro" src="logo.svg" alt="Truchas Belmira" width="628" height="203"><img class="logo logo-oscuro" src="logo-blanco.svg" alt="" aria-hidden="true" width="628" height="203"></span><span id="mhola">Hola</span></h1>
     <p class="muted" style="margin:6px 0 18px">¿A qué módulo quieres entrar?</p>
     <div id="mbody" class="mod-list"></div>
-    <div class="row mod-pie"><span class="small muted" id="mcorreo"></span><span class="spacer"></span><button type="button" class="linkbtn" id="msalir">Cerrar sesión</button></div>
+    <div class="row mod-pie"><span class="small muted" id="mcorreo"></span><span class="spacer"></span><button type="button" class="linkbtn" id="mreps" hidden>Reportes</button><button type="button" class="linkbtn" id="mrep">Reportar un problema</button><button type="button" class="linkbtn" id="msalir">Cerrar sesión</button></div>
   </div>
 </div>
 <header class="top"><div class="top-in">
@@ -304,7 +306,7 @@ body.en-tablero .grid2{margin-bottom:16px}body.en-tablero #nav,body.en-tablero #
   <button type="button" id="mas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>Más</button>
 </nav>
 <div class="sheet" id="sheet"><div>
-  <a href="#registros">Registros sanitarios</a><a href="#comparar">Lote entre fincas</a><a href="#temporadas">Temporadas y clima</a><a href="#ensayos">Ensayos</a><a href="#correcciones">Correcciones</a><a href="#calidad">Calidad de datos</a><a href="#claude">Análisis con Claude</a><a href="#ajustes">Ajustes, históricos y exportar</a>
+  <a href="#registros">Registros sanitarios</a><a href="#comparar">Lote entre fincas</a><a href="#temporadas">Temporadas y clima</a><a href="#ensayos">Ensayos</a><a href="#correcciones">Correcciones</a><a href="#calidad">Calidad de datos</a><a href="#claude">Análisis con Claude</a><a href="#ajustes">Ajustes, históricos y exportar</a><a href="#" id="sh-rep">Reportar un problema</a>
 </div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <datalist id="dl-diag"></datalist><datalist id="dl-agente"></datalist>
@@ -376,8 +378,8 @@ function sv(tag,a,...kids){const e=document.createElementNS(SVGNS,tag);if(a)for(
 const MODS={
  tablero:{n:"Dashboard",d:"Lo más importante de Sanidad y Compras: lo bueno, lo que preocupa e indicadores.",ic:"M4 20V11|M10 20V5|M16 20v-6|M21 20H3"},
  sanidad:{n:"Sanidad",d:"Agua y clima, eventos sanitarios, lotes y alertas de las fincas.",ic:"M3 12c3-4 7-5 11-3l4-3v12l-4-3c-4 2-8 1-11-3z|M8 11h.01"},
- compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261211c"},
- mantenimiento:{n:"Mantenimiento",d:"Solicitudes, cronograma preventivo, equipos e inventario.",ic:"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z",url:"mantenimiento.html?v=20261207b"}};
+ compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261212a"},
+ mantenimiento:{n:"Mantenimiento",d:"Solicitudes, cronograma preventivo, equipos e inventario.",ic:"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z",url:"mantenimiento.html?v=20261212a"}};
 const ROLN={admin:"Administrador",registro:"Registro",lector:"Consulta",solicitante:"Solicita",aprobador:"Solicita y aprueba",compras:"Gestión de compras",tecnico:"Técnico",jefe:"Jefe de mantenimiento",director:"Dirección"};
 function modulosDe(u){const am=u?.app_metadata||{};const m=am.modulos&&typeof am.modulos==="object"?{...am.modulos}:{sanidad:am.rol||"registro"};
  if(am.rol==="admin")for(const k of Object.keys(MODS))m[k]="admin";if(am.tablero&&!m.tablero)m.tablero="lector";for(const k of Object.keys(m))if(!MODS[k])delete m[k];return m}
@@ -1377,7 +1379,7 @@ function exportar(t){const M=S.M;
 /* ===== Arranque ===== */
 function route(){if(/access_token|error_description|type=recovery/.test(location.hash))return;const h=location.hash.slice(1);const prev=S.view;S.view=V[h]&&(h!=="tablero"||S.mods?.tablero)?h:"inicio";document.body.classList.toggle("en-tablero",S.view==="tablero");const at=document.querySelector(".app-t");if(at)at.textContent=S.view==="tablero"?"Dashboard":"Sanidad";$("#sheet").classList.remove("open");if(prev==="lotes"&&S.view!=="lotes")S.editLote=null;if(S.ready)render();window.scrollTo(0,0)}
 window.addEventListener("hashchange",route);
-$("#mas").addEventListener("click",()=>$("#sheet").classList.add("open"));$("#sheet").addEventListener("click",e=>{if(e.target.id==="sheet"||e.target.tagName==="A")$("#sheet").classList.remove("open")});
+$("#mas").addEventListener("click",()=>$("#sheet").classList.add("open"));$("#sheet").addEventListener("click",e=>{if(e.target.id==="sh-rep"){e.preventDefault();if(window.BelAyuda)BelAyuda.reportar()}if(e.target.id==="sheet"||e.target.tagName==="A")$("#sheet").classList.remove("open")});
 $("#cambiarMod").addEventListener("click",()=>showModulos());
 $("#msalir").addEventListener("click",async()=>{if(OB.list.length&&!confirm(`Hay ${OB.list.length} registros sin enviar en este teléfono. Si cierras sesión se enviarán cuando vuelvas a entrar. ¿Cerrar sesión?`))return;await sb.auth.signOut();IDB.borrar();location.hash="";location.reload()});
 $("#pend").addEventListener("click",async()=>{toast("Reintentando envío…");const ok=await flush();toast(ok?"Todo enviado.":"Aún sin conexión con el servidor; se seguirá intentando.")});
@@ -1444,9 +1446,11 @@ function showLogin(modo,msg){const box=$("#lbody");box.textContent="";$("#login"
  const m=el("p",{class:"msg"+(msg?" "+msg[0]:""),role:"alert",text:msg?msg[1]:""});const setMsg=(t,k="err")=>{m.className="msg "+k;m.textContent=t};
  if(modo==="entrar"){const em=el("input",{type:"email",autocomplete:"username",required:true,value:LS.get("email","")}),pw=el("input",{type:"password",autocomplete:"current-password",required:true});
   const b=el("button",{class:"btn pri big",type:"submit"},"Entrar");
-  const f=el("form",{class:"stack",onsubmit:async e=>{e.preventDefault();b.disabled=true;b.textContent="Entrando…";setMsg("","");
+  const f=el("form",{class:"stack",onsubmit:async e=>{e.preventDefault();b.disabled=true;b.textContent="Entrando…";window.BelAyuda&&BelAyuda.quitar(m);setMsg("","");
    const{error}=await sb.auth.signInWithPassword({email:em.value.trim(),password:pw.value});b.disabled=false;b.textContent="Entrar";
-   if(error)setMsg(/invalid/i.test(error.message)?"Correo o contraseña incorrectos.":/fetch|network/i.test(error.message)?"Sin conexión. Revisa la señal e intenta de nuevo.":"No se pudo entrar: "+error.message);else LS.set("email",em.value.trim())}},
+   if(error){setMsg(/invalid/i.test(error.message)?"Correo o contraseña incorrectos.":/fetch|network/i.test(error.message)?"Sin conexión. Revisa la señal e intenta de nuevo.":"No se pudo entrar: "+error.message);
+    if(window.BelAyuda&&/invalid/i.test(error.message))BelAyuda.marcar(m,{tipo:"ayuda",nivel:"bad",resaltar:false,icDentro:m,popTras:m,texto:["Revisa que el correo sea el de la empresa y que la contraseña tenga las mayúsculas y minúsculas tal como la creaste.","Si no la recuerdas, usa «Olvidé mi contraseña»: te llega un enlace al correo (revisa también el correo no deseado). Si tu usuario no existe, pídeselo a Gerencia."],acciones:[{t:"Olvidé mi contraseña",f:()=>showLogin("recuperar")}]})}
+   else LS.set("email",em.value.trim())}},
    el("label",{class:"f"},"Correo",em),el("label",{class:"f"},"Contraseña",pw),b,m,el("button",{type:"button",class:"linkbtn",onclick:()=>showLogin("recuperar")},"Olvidé mi contraseña"));
   box.append(f,el("p",{class:"small muted",style:"margin-top:14px",text:"Los usuarios los crea el administrador. Si no tienes uno, pídelo."}));setTimeout(()=>(em.value?pw:em).focus(),50)}
  else if(modo==="recuperar"){const em=el("input",{type:"email",autocomplete:"username",required:true,value:LS.get("email","")});const b=el("button",{class:"btn pri big",type:"submit"},"Enviar enlace");
@@ -1461,7 +1465,7 @@ function showLogin(modo,msg){const box=$("#lbody");box.textContent="";$("#login"
 function cuentaCard(){const nom=el("input",{value:S.me.name||""}),p1=el("input",{type:"password",autocomplete:"new-password",placeholder:"Nueva contraseña"});
  return card("Mi cuenta",el("p",{class:"small muted",style:"margin-top:-6px",text:`Entraste como ${S.me.email||""}${S.canWrite?"":" (solo lectura)"}.`}),
   el("div",{class:"fgrid"},el("label",{class:"f"},"Nombre que aparece en los registros",nom),el("label",{class:"f"},"Cambiar contraseña",p1)),
-  el("div",{class:"row",style:"margin-top:12px"},el("button",{class:"btn danger",onclick:async()=>{if(OB.list.length&&!confirm(`Hay ${OB.list.length} registros sin enviar en este teléfono. Si cierras sesión se enviarán cuando vuelvas a entrar. ¿Cerrar sesión?`))return;await sb.auth.signOut();IDB.borrar();location.hash="";location.reload()}},"Cerrar sesión"),el("span",{class:"spacer"}),
+  el("div",{class:"row",style:"margin-top:12px"},window.BelAyuda?el("button",{class:"btn",type:"button",onclick:()=>BelAyuda.reportar()},"Reportar un problema"):null,el("button",{class:"btn danger",onclick:async()=>{if(OB.list.length&&!confirm(`Hay ${OB.list.length} registros sin enviar en este teléfono. Si cierras sesión se enviarán cuando vuelvas a entrar. ¿Cerrar sesión?`))return;await sb.auth.signOut();IDB.borrar();location.hash="";location.reload()}},"Cerrar sesión"),el("span",{class:"spacer"}),
    el("button",{class:"btn pri",onclick:async()=>{const upd={};const n=nom.value.trim();if(n&&n!==S.me.name)upd.data={nombre:n};if(p1.value){if(!claveOk(p1.value))return toast(CLAVE_REGLA,6000);upd.password=p1.value}
     if(!Object.keys(upd).length)return toast("No hay cambios");const{error}=await sb.auth.updateUser(upd);if(error)return toast("No se pudo guardar: "+error.message,6000);if(upd.data){S.me.name=n;if(!LS.get("resp","")){S.resp=n}}p1.value="";toast("Cuenta actualizada")}},"Guardar")))}
 
@@ -1469,7 +1473,8 @@ function cuentaCard(){const nom=el("input",{value:S.me.name||""}),p1=el("input",
 function start(session){if(S.started)return;if(session.user?.user_metadata?.cambiar_clave){S.recovering=true;showLogin("nueva",["ok","Bienvenido. Por seguridad, crea tu propia contraseña antes de continuar."]);return}S.started=true;$("#login").hidden=true;$("#status").style.display="block";$("#status").textContent="Cargando datos…";
  if(/access_token|type=/.test(location.hash))history.replaceState(null,"",location.pathname+"#inicio");
  const u=session.user;S.me={id:u.id,name:u.user_metadata?.nombre||(u.email||"").split("@")[0],email:u.email};S.am=u.app_metadata||{};if(!S.resp)S.resp=u.user_metadata?.nombre||"";
- S.mods=modulosDe(u);const ks=Object.keys(S.mods);$("#status").style.display="none";
+ S.mods=modulosDe(u);const ks=Object.keys(S.mods);
+ if(window.BelAyuda)BelAyuda.iniciar({sb,modulo:"inicio",me:{id:u.id,email:u.email,nombre:S.me.name},contexto:()=>({vista:$("#modulos").hidden?S.view||"":"módulos"})});$("#status").style.display="none";
  if(!ks.length){$("#status").style.display="block";$("#status").textContent="Tu usuario aún no tiene módulos asignados. Pide al administrador que lo revise.";return}
  $("#cambiarMod").hidden=ks.length<2;showModulos()}
 /* ===== Dashboard (Gerencia y dueño): lo más importante de cada módulo ===== */
@@ -1812,11 +1817,12 @@ function showModulos(){/* Si venía de un enlace (por ejemplo un pedido enviado 
   el("span",{class:"mod-ic"},modIcon(m.ic)),el("span",{class:"mod-tx"},el("b",{text:m.n}),el("span",{text:m.d}),k==="compras"?el("span",{class:"mod-pend",hidden:true}):null),el("span",{class:"mod-rol",text:ROLN[rol]||rol})))}
  {const d=document.createElement("div");d.id="av-ban";box.append(d);AV.pintar(sb,S.me.email,m=>toast(m,5000));AV.iniciar(sb,S.me.email)}
  pintarPendC();vigilarCompras();
+ if(window.BelAyuda){$("#mrep").onclick=()=>BelAyuda.reportar();const rb=$("#mreps");if(S.am?.rol==="admin"){rb.hidden=false;const cnt=()=>BelAyuda.contarNuevos().then(n=>{rb.textContent=n?`Reportes (${n})`:"Reportes";rb.classList.toggle("hay",n>0)});rb.onclick=()=>BelAyuda.verReportes(cnt);cnt()}}else $("#mrep").hidden=true;
  $("#modulos").hidden=false}
 function entrarModulo(k){const m=MODS[k];if(m.url){location.href=m.url+(k==="compras"&&S.pcN?"#pendientes":"");return}$("#modulos").hidden=true;
  if(k==="tablero"){if(location.hash!=="#tablero")history.replaceState(null,"","#tablero");entrarSanidad();cargarCompras();route();return}
  if(k==="sanidad"){const on=S.sanidadOn;entrarSanidad();if(on&&S.view==="tablero")location.hash="inicio"}}
-function entrarSanidad(){if(S.sanidadOn)return;S.sanidadOn=true;$("#status").style.display="block";$("#status").textContent="Cargando datos…";
+function entrarSanidad(){window.BelAyuda&&BelAyuda.modulo("sanidad");if(S.sanidadOn)return;S.sanidadOn=true;$("#status").style.display="block";$("#status").textContent="Cargando datos…";
  S.rol=S.mods.sanidad||"registro";S.canWrite=S.rol!=="lector";S.esAdmin=S.rol==="admin";S.db=S.db||makeDb(sb);S.assets=S.canWrite?makeAssets(sb):null;route();flush();
  const timer=setTimeout(()=>{if(!S.ready)$("#status").textContent="Los datos aún no responden. Revisa la conexión; la app seguirá intentando."},12000);
  const fail=e=>{clearTimeout(timer);$("#status").style.display="block";$("#status").textContent=e.code==="not_granted"?"Tu usuario no tiene acceso a los datos. Pide al administrador que lo revise.":"No se pudieron cargar los datos. Revisa la conexión y recarga la página.";};
