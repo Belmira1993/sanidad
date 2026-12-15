@@ -378,7 +378,7 @@ function sv(tag,a,...kids){const e=document.createElementNS(SVGNS,tag);if(a)for(
 const MODS={
  tablero:{n:"Dashboard",d:"Lo más importante de Sanidad y Compras: lo bueno, lo que preocupa e indicadores.",ic:"M4 20V11|M10 20V5|M16 20v-6|M21 20H3"},
  sanidad:{n:"Sanidad",d:"Agua y clima, eventos sanitarios, lotes y alertas de las fincas.",ic:"M3 12c3-4 7-5 11-3l4-3v12l-4-3c-4 2-8 1-11-3z|M8 11h.01"},
- compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261212a"},
+ compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261215a"},
  mantenimiento:{n:"Mantenimiento",d:"Solicitudes, cronograma preventivo, equipos e inventario.",ic:"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z",url:"mantenimiento.html?v=20261212a"}};
 const ROLN={admin:"Administrador",registro:"Registro",lector:"Consulta",solicitante:"Solicita",aprobador:"Solicita y aprueba",compras:"Gestión de compras",tecnico:"Técnico",jefe:"Jefe de mantenimiento",director:"Dirección"};
 function modulosDe(u){const am=u?.app_metadata||{};const m=am.modulos&&typeof am.modulos==="object"?{...am.modulos}:{sanidad:am.rol||"registro"};
@@ -424,7 +424,8 @@ window.addEventListener("online",()=>flush());
 /* ===== Informe diario de Piscis (canal + lote) ===== */
 const PCOL=["Lote","CnlDescr","Edad_dias","Inventario_ini_uds","Inventario_fin_uds","Inventario_fin_peso","Siembras_uds","Entradas_uds","Salidas_uds","Ajustes_uds","Mortalidad_uds","Proceso_uds","Alimentacion_Ejec_peso","Alimentacion_Presup_peso","Alimentacion_presup_tipo","Muestreo_PesoProm","Volum"];
 const PI=Object.fromEntries(PCOL.map((c,i)=>[c,i]));
-const hkey=h=>norm(h).replace(/[^a-z0-9]/g,"");
+const HALIAS={locat:"canal",ubicacion:"canal",centro:"descrcl",cosechauds:"procesouds"};
+const hkey=h=>{const k=norm(h).replace(/[^a-z0-9]/g,"");return HALIAS[k]||k};
 const esPiscisDiario=h=>{const k=new Set((h||[]).map(hkey));return k.has("fecha")&&k.has("canal")&&k.has("lote")&&k.has("mortalidaduds")&&k.has("inventarioiniuds")};
 const esPiscisCardex=h=>{const k=new Set((h||[]).map(hkey));return k.has("biomasainicialuds")&&k.has("mortalidaduds")&&!k.has("lote")};
 const codigoLimpio=c=>String(c||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
@@ -1263,7 +1264,7 @@ const HMAP={fecha:"fecha",dia:"fecha",finca:"finca",granja:"finca",lote:"lote",c
  tagua:"tAgua",temperaturaagua:"tAgua",tempagua:"tAgua",temperaturadelagua:"tAgua",temperatura:"tAgua",oxigeno:"oxigeno",od:"oxigeno",oxigenodisuelto:"oxigeno",o2:"oxigeno",ph:"ph",amoniaco:"amoniaco",amonio:"amoniaco",nh3:"amoniaco",tan:"amoniaco",nitrito:"nitrito",nitritos:"nitrito",no2:"nitrito",
  turbidez:"turbidez",caudal:"caudal",taire:"tAire",temperaturaaire:"tAire",tempaire:"tAire",lluvia:"lluvia",precipitacion:"lluvia",evento:"evento"};
 for(const t in CAMPOS)for(const c of CAMPOS[t]){const k=norm(c.k).replace(/[^a-z0-9]/g,"");if(!HMAP[k])HMAP[k]=c.k;const k2=norm(c.l).replace(/[^a-z0-9]/g,"");if(!HMAP[k2])HMAP[k2]=c.k}
-function parseCSV(t){const first=t.split("\n")[0];const sep=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?";":(first.match(/\t/g)||[]).length>(first.match(/,/g)||[]).length?"\t":",";const rows=[];let row=[],f="",q=false;
+function parseCSV(t){t=String(t).replace(/\r\n?/g,"\n");const first=t.split("\n")[0];const sep=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?";":(first.match(/\t/g)||[]).length>(first.match(/,/g)||[]).length?"\t":",";const rows=[];let row=[],f="",q=false;
  for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}else if(ch==='"')q=true;else if(ch===sep){row.push(f);f=""}else if(ch==="\n"){row.push(f);rows.push(row);row=[];f=""}else if(ch!=="\r")f+=ch}
  if(f||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.some(x=>String(x).trim()))}
 function parseFecha(v){if(v instanceof Date&&!isNaN(v))return v.getFullYear()+"-"+String(v.getMonth()+1).padStart(2,"0")+"-"+String(v.getDate()).padStart(2,"0");
