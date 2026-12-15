@@ -359,7 +359,7 @@ dialog.dlg.chico{width:min(460px,94vw);height:auto;max-height:90vh}
 .pgl-cr{grid-column:2/-1;display:grid;grid-template-columns:190px 1fr;gap:8px 12px;align-items:end}.pgl-cr .sub{grid-column:1/-1}@media(max-width:700px){.pgl-cr{grid-column:1/-1;grid-template-columns:1fr}}
 .pgl-c{padding-top:2px}.pgl-c input{width:20px;height:20px}.pgl-t{display:flex;flex-direction:column;gap:3px;min-width:0}.pgl-t .sub{font-size:.84rem;color:var(--ink-2)}.pgl-v{margin:0}
 .mini{display:inline-flex;gap:4px;align-items:center;margin-left:10px;font-size:.8rem;white-space:nowrap}
-.pg-acc{margin-top:12px}.lote summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}.lote{margin-bottom:12px}
+.pg-acc{margin-top:12px}.lote-tot{color:var(--brand)}.pg-sum{flex-wrap:wrap}.lote summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}.lote{margin-bottom:12px}
 .lin{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}.lin-t{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 380px}.lin-t .sub{font-size:.84rem;color:var(--ink-2)}
 .lin-h{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.lin-a{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}.seg2.col{flex-direction:column;gap:8px;margin:10px 0}
 table.tb{width:100%;border-collapse:collapse;font-size:.88rem}table.tb th,table.tb td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}table.tb .inp.num{width:90px}
@@ -601,6 +601,12 @@ const persona=e=>S.equipo.get(e)?.nombre||e||"—";
 const quien=o=>o.sol?persona(o.sol):(o.solNom||"—");
 const esJefeDe=e=>[...S.equipo.values()].some(u=>u.jefe===e);
 const ccNom=id=>centros().find(c=>c.id===id)?.nombre||id||"—";
+/* Unidad en que cotiza el proveedor. it.emp (del artículo en ese pedido) manda sobre el catálogo.
+   fac = unidades de la cotización por cada unidad del pedido (paquete de 100: 1/100; 1 caja trae 3000: 3000). it.precio siempre va por unidad del pedido. */
+const upDe=it=>{if(it?.emp?.f>0&&it.emp.u)return{up:true,u:it.emp.u,fac:+it.emp.f,emp:true};const a=it?.art?arts().get(it.art):null;return a?.unidadPrecio&&a.unidadPrecio!==a.unidad?{up:true,u:a.unidadPrecio,fac:+a.factor||1}:{up:false,u:it?.u||"",fac:1}};
+const empTxt=(it,e)=>e.f<1?`${e.u} de ${fmtN(+(1/e.f).toFixed(4))} ${it.u}`:`1 ${it.u} trae ${fmtN(e.f)} ${e.u}`;
+/* Lo que se usó la última vez con el mismo artículo y proveedor (para proponerlo) */
+const empHist=(art,nit,excl)=>{if(!art||!nit)return null;let best=null;for(const[oid,x]of ords()){if(oid===excl||x.anulada)continue;for(const y of activos(x))if(y.art===art&&y.prov===nit&&y.emp&&(!best||x.fecha>best.fecha))best={id:oid,fecha:x.fecha,emp:y.emp}}return best};
 const artNom=it=>it.art?(arts().get(it.art)?.nombre||it.art):(it.txt||"—");
 const peso=n=>"$"+new Intl.NumberFormat("es-CO",{maximumFractionDigits:0}).format(Math.round(n||0));
 const activos=o=>(o.items||[]).filter(i=>!i.anulado);
@@ -619,7 +625,7 @@ const subOrden=o=>activos(o).reduce((s,i)=>s+(+i.cant||0)*(+i.precio||0),0)+flet
 /* Estado automático según los datos ingresados (pedido de Laura). Solo aprobación, recepción y novedad se marcan a mano. */
 /* Factura electrónica registrada pero no verificada con el PDF (cuenta de cobro y documento soporte no se pueden verificar). Los pedidos cerrados antes de esta regla llevan cierreAnt y no se tocan. */
 /* Texto de un cambio pendiente: cambio de precio, o ajuste por factura (cantidad, precio e IVA) que aprueba Gerencia (11 dic) */
-const cambioTxt=x=>{const c=x.cambio||{},a=x.art?arts().get(x.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fc=up?a.factor:1,u=up?a.unidadPrecio:x.u,P=[];
+const cambioTxt=x=>{const c=x.cambio||{},U=upDe(x),fc=U.fac,u=U.u,P=[];
  if(c.cantNueva!=null&&+c.cantNueva!==+c.cantAnt)P.push(`cantidad ${fmtN(c.cantAnt)} → ${fmtN(c.cantNueva)} ${x.u}`);
  if(c.nuevo!=null&&Math.abs(+c.nuevo-+c.ant)>0.004)P.push(`precio ${peso(c.ant/fc)} → ${peso(c.nuevo/fc)} por ${u}`);
  if(c.ivaNuevo!=null&&+c.ivaNuevo!==+c.ivaAnt)P.push(`IVA ${c.ivaAnt} % → ${c.ivaNuevo} %`);
@@ -790,7 +796,12 @@ function leerCotizacion(t,o,pags){const r={items:[],filas:[]};const N=t.replace(
  if(!r.filas.length)r.filas.push(...filasCorridas(t));
  if(!r.filas.length&&pags?.length)r.filas.push(...filasCorridas(pags.map(P=>{const L=[];for(const p of P.slice().sort((a,b)=>b.y-a.y||a.x-b.x)){const l=L.find(r=>Math.abs(r.y-p.y)<=3);if(l)l.ps.push(p);else L.push({y:p.y,ps:[p]})}return L.map(l=>l.ps.sort((a,b)=>a.x-b.x).map(p=>p.s).join(" ")).join("\n")}).join("\n")));
  if(!r.filas.length){/* Respaldo: línea por línea, sin tomar números que hacen parte de la descripción (235R17.5) */
-  for(const l of N.split(/\n/).map(x=>x.trim()).filter(Boolean)){const parts=l.split(/\s+/),V=parts.filter(x=>esNum(x)).map(numTxt).filter(v=>v>=50);if(V.length<2)continue;
+  for(const l of N.split(/\n/).map(x=>x.trim()).filter(Boolean)){const parts=l.split(/\s+/),V=parts.filter(x=>esNum(x)).map(numTxt).filter(v=>v>=50);
+   /* Texto pegado: cantidad × unitario = total en el mismo renglón (50 · 18.865,55 · 943.277,50) */
+   {const A=parts.map((x,k)=>esNum(x)?{k,v:numTxt(x)}:null).filter(Boolean),ivP=(l.match(/\b(0|5|19)\s*%/)||[])[1];let tr=null;
+    for(let a=0;a<A.length&&!tr;a++)for(let b=a+1;b<A.length&&!tr;b++)for(let c=b+1;c<A.length&&!tr;c++){const x=A[a].v,y=A[b].v,z=A[c].v;if(x>0&&y>0&&z>0&&Math.abs(x*y-z)<=Math.max(1,z*.01))tr=[A[a],A[b],A[c]]}
+    if(tr){const usa=new Set(tr.map(q=>q.k)),desc=parts.filter((x,k)=>!esNum(x)&&!/%$/.test(x)).join(" ").replace(/^\d+\s+/,"");if(desc.length>=3){r.filas.push({desc,cant:tr[0].v,pu:tr[1].v,iva:ivP!=null?+ivP:null,sub:tr[2].v,tot:tr[2].v,seguro:true});continue}}}
+   if(V.length<2)continue;
    const desc=parts.filter(x=>!esNum(x)).join(" ");if(desc.length<3)continue;r.filas.push({desc,cant:null,pu:Math.min(...V),iva:null,sub:null,tot:Math.max(...V),seguro:false})}}
  proponerArticulos(r,o);
  return r}
@@ -798,7 +809,7 @@ function leerCotizacion(t,o,pags){const r={items:[],filas:[]};const N=t.replace(
 function proponerArticulos(r,o,op={}){const AL=DB.docs(COL.cfg).get("cot_alias")?.m||{};
  /* Proponer artículo del pedido para cada renglón (lo aprendido primero) */
  /* Puntaje: lo aprendido (clave nueva 3, clave antigua 1), palabras del nombre (0 a 1) y cantidad igual a la del pedido (+1,5; también en kg u otra unidad de precio) */
- const its=activos(o).filter(it=>!op.prov||!activos(o).some(j=>j.prov===op.prov)||it.prov===op.prov).map(it=>{const a=it.art?arts().get(it.art):null;return{it,i:o.items.indexOf(it),n:norm(artNom(it)),tk:norm(artNom(it)).split(" ").filter(w=>w.length>2&&!/^\d+$/.test(w)),qs:[+it.cant,a?.factor>0?+it.cant*a.factor:null].filter(v=>v>0)}});
+ const its=activos(o).filter(it=>!op.prov||!activos(o).some(j=>j.prov===op.prov)||it.prov===op.prov).map(it=>{const a=it.art?arts().get(it.art):null;return{it,i:o.items.indexOf(it),n:norm(artNom(it)),tk:norm(artNom(it)).split(" ").filter(w=>w.length>2&&!/^\d+$/.test(w)),qs:[+it.cant,(U=>U.up?+it.cant*U.fac:null)(upDe(it))].filter(v=>v>0)}});
  const hayFl=its.some(x=>FLETE_RE.test(x.n));if(!hayFl)r.filas.forEach(f=>{if(FLETE_RE.test(f.desc||""))f.i="F"});
  const pares=[];r.filas.forEach((f,fi)=>{if(f.i==="F")return;const nd=norm(f.desc),cd=nd.replace(/ /g,""),al=r.prov&&AL[r.prov+"|"+claveDesc(f.desc)],alv=r.prov&&AL[r.prov+"|"+claveVieja(f.desc)];
   for(const x of its){let s=al?(al===x.n?3:0):(alv&&alv===x.n?1:0);if(x.tk.length)s+=x.tk.filter(w=>nd.split(" ").includes(w)||cd.includes(w)).length/x.tk.length;if(op.sinPrecio===false){const nn=x.n.split(" ").filter(w=>/^\d+$/.test(w));if(nn.length)s+=.6*nn.filter(w=>new RegExp("(^|[^0-9])"+w+"(?![0-9])").test(nd)).length/nn.length}
@@ -910,9 +921,9 @@ function cotejarFactura(r,rows,o,id,ov={}){
  const T=100,G=new Map(),L=rows.map((x,k)=>({k,i:x.i,dif:[],ped:null,sinPar:!(x.i==="F"||(x.i!=null&&o.items[x.i]))}));
  let sumF=0,sumP=0,sumSub=0;
  rows.forEach((x,k)=>{sumSub+=(+x.cant||0)*(+x.pu||0);if(!L[k].sinPar&&x.i!=="F"){if(!G.has(x.i))G.set(x.i,[]);G.get(x.i).push(x)}});
- for(const[i,xs]of G){const it=o.items[i],a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fac=a?.factor||1,l0=L[xs[0].k];
+ for(const[i,xs]of G){const it=o.items[i],U=upDe(it),up=U.up,fac=U.fac,l0=L[xs[0].k];
   const precio=ov[i]?.precio!=null?ov[i].precio:+it.precio||0,iva=ov[i]?.iva!=null?ov[i].iva:+it.iva||0,sub=v=>(+v.cant||0)*(+v.pu||0),cg=it.grp?grpCant(it.grp,grpClave(it),it.prov)||+it.cant:+it.cant;
-  if(xs.length===1){const x=xs[0],enUP=up&&x.cant!=null&&Math.abs(x.cant-cg*fac)<Math.abs(x.cant-cg),uni=enUP?a.unidadPrecio:it.u,eq=enUP?cg*fac:cg,ep=enUP?precio/fac:precio;
+  if(xs.length===1){const x=xs[0],enUP=up&&x.cant!=null&&Math.abs(x.cant-cg*fac)<Math.abs(x.cant-cg),uni=enUP?U.u:it.u,eq=enUP?cg*fac:cg,ep=enUP?precio/fac:precio;
    l0.ped={cant:eq,pu:ep,iva,uni};
    if(!(x.cant>0))l0.dif.push({c:"cant",t:"No se leyó la cantidad."});
    else if(Math.abs(x.cant-eq)>Math.max(.01,eq*.005))l0.dif.push({c:"cant",t:`Cantidad: la factura trae ${fmtN(x.cant)} y el pedido ${fmtN(eq)} ${uni}.`});
@@ -970,7 +981,7 @@ function dlgAgrupar(){const C=new Map(),P=new Map();
  for(const[id,o]of ords()){if(o.anulada)continue;const e=estado(o);
   activos(o).forEach(it=>{const i=o.items.indexOf(it),k=grpClave(it);if(agrupable(o,it)){if(!C.has(k))C.set(k,[]);C.get(k).push({id,o,it,i})}else if(e==="por-aprobar"&&!it.anulado){if(!P.has(k))P.set(k,[]);P.get(k).push({id,o,it,i})}})}
  const claves=[...C.keys()].filter(k=>new Set([...C.get(k),...(P.get(k)||[])].map(r=>r.id)).size>=2).sort((a,b)=>artNom(C.get(a)[0].it).localeCompare(artNom(C.get(b)[0].it),"es",{sensitivity:"base"}));
- const G=grupos(),uni=it=>{const a=it.art?arts().get(it.art):null;return a?.unidadPrecio&&a.unidadPrecio!==a.unidad?{u:a.unidadPrecio,f:a.factor||1}:{u:it.u,f:1}};
+ const G=grupos(),uni=it=>{const U=upDe(it);return{u:U.u,f:U.fac}};
  const filaR=(r,on)=>`<label class="ag-r${on?"":" off"}">${on?`<input type="checkbox" data-agk="${esc(grpClave(r.it))}" data-ag="${esc(r.id)}|${r.i}">`:'<span class="ag-c"></span>'}<span><b>${esc(r.id)}</b> · ${esc(ccNom(r.o.cc))} · ${esc(quien(r.o))}</span><span class="n">${fmtN(r.it.cant)} ${esc(r.it.u)}</span>${on?(r.it.prov?`<span class="small muted">${esc(nomProv(r.it.prov))}${+r.it.precio>0?" · "+peso(r.it.precio):""}</span>`:""):'<span class="small warn-t">esperando aprobación</span>'}</label>`;
  const bloques=claves.map(k=>{const L=C.get(k),Pn=P.get(k)||[],u=uni(L[0].it),tot=L.reduce((s,r)=>s+(+r.it.cant||0),0);
   return`<div class="ag-b" data-agb="${esc(k)}"><div class="row"><b>${esc(artNom(L[0].it))}</b><span class="spacer"></span><span class="small muted">${L.length} pedido${L.length>1?"s":""} listo${L.length>1?"s":""} · ${fmtN(tot)} ${esc(L[0].it.u)}${Pn.length?` · ${Pn.length} esperando aprobación`:""}</span></div>
@@ -1025,8 +1036,8 @@ function dlgEntregaGrupo(g){const d=$("#dlg2"),C=centros().filter(c=>c.activo!==
 function docGrupo(g,ccE){const E=empresa(),L=grpDe(g).filter(r=>!r.fuera),nit=L.find(r=>r.it.prov)?.it.prov,p=provs().get(nit)||{nombre:nit||"—"},ce=ccE?centros().find(c=>c.id===ccE):null;
  const A=new Map();for(const r of L){const k=grpClave(r.it)+"|"+(+r.it.precio||0)+"|"+(+r.it.iva||0);if(!A.has(k))A.set(k,[]);A.get(k).push(r)}
  const cots=[...new Set(L.map(r=>r.it.cot).filter(Boolean))],ocs=[...new Set(L.filter(r=>r.it.ocTipo!=="cot").map(r=>r.it.oc).filter(Boolean))];let sub=0,iva=0;
- const filas=[...A.values()].map(rs=>{const it=rs[0].it,a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fac=up?a.factor:1,cant=rs.reduce((s,r)=>s+(+r.it.cant||0),0);
-  const q=+(cant*fac).toFixed(3),u=up?a.unidadPrecio:it.u,pu=(+it.precio||0)/fac,st=q*pu,iv=st*(+it.iva||0)/100;sub+=st;iva+=iv;
+ const filas=[...A.values()].map(rs=>{const it=rs[0].it,U=upDe(it),up=U.up,fac=U.fac,cant=rs.reduce((s,r)=>s+(+r.it.cant||0),0);
+  const q=+(cant*fac).toFixed(3),u=U.u,pu=(+it.precio||0)/fac,st=q*pu,iv=st*(+it.iva||0)/100;sub+=st;iva+=iv;
   return`<tr><td><b>${esc(artNom(it))}</b><br><small>${rs.map(r=>`${esc(r.id)} · ${esc(ccNom(r.o.cc))}: ${fmtN(r.it.cant)} ${esc(r.it.u)}`).join("<br>")}</small></td><td class="n">${fmtN(q)}</td><td>${esc(u)}</td><td class="n">${"$"+new Intl.NumberFormat("es-CO",{maximumFractionDigits:2}).format(pu)}</td><td class="n">${it.iva||0} %</td><td class="n">${peso(st+iv)}</td></tr>`}).join("");
  const lg=document.querySelector(".logo-claro")?.src||new URL("logo.svg",location.href).href,peds=[...new Set(L.map(r=>r.id))];
  return`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Orden de pedido ${g}</title><style>
@@ -1050,9 +1061,9 @@ function gruposProv(o,nit){const M=new Map();for(const it of activos(o).filter(i
 function docProveedor(id,o,nit,g){const E=empresa(),p=provs().get(nit)||{nombre:nit},G=gruposProv(o,nit),its=g!=null&&G[g]?G[g].its:activos(o).filter(i=>i.prov===nit);
  const k=[...new Set(activos(o).map(i=>i.prov).filter(Boolean))].indexOf(nit);const num=id+(k>0?"-"+String.fromCharCode(65+k):"")+(g!=null&&G.length>1?"-"+(g+1):"");
  const cc=centros().find(c=>c.id===o.cc)||{};const cots=[...new Set(its.map(i=>i.cot).filter(Boolean))],ocs=[...new Set(its.filter(i=>i.ocTipo!=="cot").map(i=>i.oc).filter(Boolean))],cotC=[...new Set(its.filter(i=>i.ocTipo==="cot").map(i=>i.oc).filter(Boolean))];
- let sub=0,iva=0;const flD=(g==null||g===0)?fleteDe(o,nit):null;const filas=its.map(it=>{const a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad;const fac=up?a.factor:1;
-  const q=+(it.cant*fac).toFixed(3),u=up?a.unidadPrecio:it.u,pu=(+it.precio||0)/fac,st=q*pu,iv=st*(+it.iva||0)/100;sub+=st;iva+=iv;
-  return`<tr><td>${esc(artNom(it))}${it.nota?`<br><small>${esc(it.nota)}</small>`:""}${up?`<br><small>Pedido: ${fmtN(it.cant)} ${esc(it.u)}</small>`:""}</td><td class="n">${fmtN(q)}</td><td>${esc(u)}</td><td class="n">${"$"+new Intl.NumberFormat("es-CO",{maximumFractionDigits:2}).format(pu)}</td><td class="n">${it.iva||0} %</td><td class="n">${peso(st+iv)}</td></tr>`}).join("")+(flD?(sub+=flD.v,iva+=flD.v*flD.iva/100,`<tr><td>Flete${flD.cot?`<br><small>Según su cotización ${esc(flD.cot)}</small>`:""}</td><td class="n">1</td><td>Servicio</td><td class="n">${pesoD(flD.v)}</td><td class="n">${flD.iva} %</td><td class="n">${peso(flD.v*(1+flD.iva/100))}</td></tr>`):"");
+ let sub=0,iva=0;const flD=(g==null||g===0)?fleteDe(o,nit):null;const filas=its.map(it=>{const U=upDe(it),up=U.up,fac=U.fac;
+  const q=+(it.cant*fac).toFixed(3),u=U.u,pu=(+it.precio||0)/fac,st=q*pu,iv=st*(+it.iva||0)/100;sub+=st;iva+=iv;
+  return`<tr><td>${esc(artNom(it))}${it.nota?`<br><small>${esc(it.nota)}</small>`:""}${up?`<br><small>Pedido: ${fmtN(it.cant)} ${esc(it.u)}${U.emp?" ("+esc(empTxt(it,it.emp))+")":""}</small>`:""}</td><td class="n">${fmtN(q)}</td><td>${esc(u)}</td><td class="n">${"$"+new Intl.NumberFormat("es-CO",{maximumFractionDigits:2}).format(pu)}</td><td class="n">${it.iva||0} %</td><td class="n">${peso(st+iv)}</td></tr>`}).join("")+(flD?(sub+=flD.v,iva+=flD.v*flD.iva/100,`<tr><td>Flete${flD.cot?`<br><small>Según su cotización ${esc(flD.cot)}</small>`:""}</td><td class="n">1</td><td>Servicio</td><td class="n">${pesoD(flD.v)}</td><td class="n">${flD.iva} %</td><td class="n">${peso(flD.v*(1+flD.iva/100))}</td></tr>`):"");
  const lg=document.querySelector(".logo-claro")?.src||new URL("logo.svg",location.href).href;
  return`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Orden de pedido ${num}</title><style>
  body{font:13px/1.45 Calibri,Carlito,Arial,sans-serif;color:#1E2B38;margin:28px;max-width:820px}h1{font-size:20px;color:#2D4E7F;margin:0}table{border-collapse:collapse;width:100%;margin-top:14px}
@@ -1158,6 +1169,10 @@ function dlgNuevo(){const L=centros().filter(c=>c.activo!==false),A=[...arts()].
 function pedir(titulo,label){return new Promise(res=>{const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>${esc(titulo)}</h3></div><div class="dlg-b"><label class="f">${esc(label)}<textarea id="p2-t"></textarea></label></div>
  <div class="dlg-f"><button class="btn" id="p2-no">Cancelar</button><button class="btn pri" id="p2-si">Aceptar</button></div>`;let r=null;
  $("#p2-no").onclick=()=>d.close();$("#p2-si").onclick=()=>{const v=$("#p2-t").value.trim();if(!v){$("#p2-t").focus();return}r=v;d.close()};d.onclose=()=>res(r);d.showModal();$("#p2-t").focus()})}
+/* Confirmación con dos botones (sí / no) */
+function confirmar(titulo,html,si,no){return new Promise(res=>{const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>${esc(titulo)}</h3></div><div class="dlg-b">${html}</div>
+ <div class="dlg-f"><button class="btn" id="cf-no">${esc(no||"Cancelar")}</button><button class="btn pri" id="cf-si">${esc(si||"Aceptar")}</button></div>`;let r=false;
+ $("#cf-no").onclick=()=>d.close();$("#cf-si").onclick=()=>{r=true;d.close()};d.onclose=()=>res(r);d.showModal()})}
 /* Último precio pagado del mismo artículo (por unidad de pedido), del pedido más reciente */
 function ultimoPrecio(art,excluir){if(!art)return null;let best=null;
  for(const[oid,x]of ords()){if(oid===excluir||x.anulada)continue;for(const y of activos(x))if(y.art===art&&+y.precio>0&&(!best||x.fecha>best.fecha||(x.fecha===best.fecha&&oid>best.id)))best={id:oid,fecha:x.fecha,precio:+y.precio}}return best}
@@ -1227,7 +1242,7 @@ function ayudaLeido(R,r,f,tipo,leer){if(!window.BelAyuda)return;
  if(!r.filas.some(x=>x.i!=null)){const t=R.querySelector(".cot-t")?.closest(".scroll");if(!t)return;selSinAsignar(R);
   BelAyuda.marcar(t,{tipo:"ayuda",nivel:"warn",resaltar:false,abierto:true,texto:[`Leí ${r.filas.length} ${r.filas.length===1?"renglón":"renglones"}, pero no reconocí a qué artículo del pedido corresponde ${r.filas.length===1?"":"cada uno"}.`,`Elige el artículo en la columna «Artículo del pedido» (resaltada).${tipo==="factura"?"":" Con el proveedor elegido, la próxima vez la app lo propone sola."}`],reportar:repLector(tipo,f,"renglones sin asignar")})}}
 /* Comparador de cotizaciones (mínimo 3 para artículos nuevos). Devuelve {cots, eleg}. */
-function comparar(it,o,id){return new Promise(res=>{const d=$("#dlg2"),a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad?a.unidadPrecio:it.u,fac=a?.unidadPrecio&&a.unidadPrecio!==a.unidad?a.factor||1:1;
+function comparar(it,o,id){return new Promise(res=>{const d=$("#dlg2"),a=it.art?arts().get(it.art):null,U0=upDe(it),up=U0.u,fac=U0.fac;
  const L=(it.cots||[]).map(c=>({...c}));while(L.length<3)L.push({});const ult=ultimoPrecio(it.art,id);
  const fila=(c,k)=>`<div class="cmp" data-f="${k}"><label class="cmp-e"><input type="radio" name="cmp-e" value="${k}"${c.eleg?" checked":""}> Elegir</label>
   <label class="f">Proveedor<input class="inp" data-c="prov" list="provs-l" value="${esc(c.prov?(provs().get(c.prov)?.nombre||c.prov)+" · "+c.prov:"")}" placeholder="Nombre o NIT"></label>
@@ -1350,8 +1365,17 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   const devAlSol=G&&e==="devuelto"&&o.dev?.rol==="gerencia"&&!activos(o).some(i=>i.oc||i.rec)&&!!o.sol;
  const pv=[...new Set(activos(o).map(i=>i.prov).filter(Boolean))];
  const sinProv=(o.items||[]).map((it,i)=>!it.anulado&&!it.prov&&(+it.precio>0||it.cot||it.oc)?i+1:0).filter(Boolean);
+ /* "Viene por": lo que dice el formulario (aún sin guardar) */
+ const empForm=i=>{const g=k=>dlg.querySelector(`[data-i="${i}"][data-k="${k}"]`)?.value?.trim()??null,t=g("empT");if(!t)return t;const N=+String(g("empN")||"").replace(",",".");if(!(N>0))return false;
+  const u=g("empU")||(t==="paq"?"paquete":"unidad");return t==="paq"?{u,f:1/N}:{u,f:N}};
+ const upForm=(i,it)=>{const e=empForm(i);return e===null?upDe(it):e?{up:true,u:e.u,fac:e.f,emp:true}:upDe({...it,emp:null})};
+ const pintarEmp=i=>{const it=o.items[i],t=dlg.querySelector(`[data-i="${i}"][data-k="empT"]`);if(!t)return;const U=upForm(i,it),e=empForm(i);
+  dlg.querySelectorAll(`[data-empx="${i}"]`).forEach(x=>x.hidden=!t.value);const lu=dlg.querySelector(`[data-puu="${i}"]`);if(lu)lu.textContent=U.u||it.u;
+  const nu=dlg.querySelector(`[data-i="${i}"][data-k="empU"]`);if(nu&&!nu.value)nu.placeholder=t.value==="paq"?"paquete":"unidad";
+  const h=dlg.querySelector(`[data-emph="${i}"]`);if(h)h.textContent=t.value&&e===false?`Escribe cuántas ${t.value==="paq"?it.u+" trae el paquete":"unidades trae cada "+it.u}.`:U.up?`${fmtN(it.cant)} ${it.u} = ${fmtN(+(it.cant*U.fac).toFixed(3))} ${U.u}`:""};
  const inp=(k,i,v,attrs="")=>`<input class="inp" data-i="${i}" data-k="${k}" value="${esc(v??"")}" ${attrs}>`;
- const itemHTML=(it,i)=>{const a=it.art?arts().get(it.art):null,pr=it.prov?provs().get(it.prov):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad?a.unidadPrecio:"",fac=a?.factor||1;
+ const itemHTML=(it,i)=>{const a=it.art?arts().get(it.art):null,pr=it.prov?provs().get(it.prov):null,U0=upDe(it),up=U0.up?U0.u:"",fac=U0.fac,ua=a?.unidadPrecio&&a.unidadPrecio!==a.unidad?a.unidadPrecio:"";
+  const eh=!it.emp&&!(+it.precio>0)&&it.prov?empHist(it.art,it.prov,id):null,em=it.emp||eh?.emp||null,emT=em?(em.f<1?"paq":"men"):"",emN=em?+(em.f<1?1/em.f:em.f).toFixed(4):"";
   const lk=bloqueado(o,it),dl=lk?" disabled":"",nuevoArt=it.art&&!it.oc&&!ultimoPrecio(it.art,id),nc=(it.cots||[]).length;
   return`<div class="oi${it.anulado?" anulado":""}"><div class="oi-h"><span class="oi-n">${i+1}</span><div class="oi-t"><b>${esc(artNom(it))}</b>${!it.art?' <span class="chip warn">Nuevo, no está en el catálogo</span>':""}
    <span class="sub">${fmtN(it.cant)} ${esc(it.u)}${it.nota?" · "+esc(it.nota):""}${+it.precio>0?` · ${peso(totItem(it))} con IVA`:""}</span>
@@ -1368,7 +1392,10 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
    ${lk?`<p class="lock wide" data-lk="${i}">Precio aprobado${it.oc?" ("+esc(docCompra(it))+")":" por Gerencia"}: proveedor, precio, IVA y cantidad ya no se editan.${it.cambio?.estado==="pendiente"?" Hay un cambio esperando a Gerencia.":""}</p>`:`<div class="wide row" style="gap:8px"><button type="button" class="btn sm" data-comp="${i}">Comparar cotizaciones${nc?` (${nc})`:""}</button></div>`}
    <label class="f wide">Proveedor<input class="inp" data-i="${i}" data-k="provTxt" list="provs-l" value="${esc(pr?pr.nombre+" · "+it.prov:"")}" placeholder="Busca por nombre o NIT"${lk&&it.prov?" disabled":""}></label>
    <label class="f">Cotización<input class="inp" data-i="${i}" data-k="cot" value="${esc(it.cot||"")}" placeholder="ctz…"></label>
-   <label class="f">Precio sin IVA por ${esc(up||it.u)}<input class="inp" data-i="${i}" data-k="pUni" type="number" min="0" step="any" value="${+it.precio>0?+(it.precio/(up?fac:1)).toFixed(2):""}"${dl}>${up?`<span class="hint">1 ${esc(it.u)} = ${fmtN(fac)} ${esc(up)}</span>`:""}</label>
+   <label class="f">La cotización viene por<select class="inp" data-i="${i}" data-k="empT"${dl}><option value="">${ua?esc(ua)+" (según el catálogo)":esc(it.u)+" (igual al pedido)"}</option><option value="paq"${emT==="paq"?" selected":""}>Paquete o caja de varias ${esc(it.u)}</option><option value="men"${emT==="men"?" selected":""}>Unidad menor (cada ${esc(it.u)} trae varias)</option></select>
+    <span class="row" data-empx="${i}" style="gap:6px;margin-top:6px"${emT?"":" hidden"}><input class="inp" data-i="${i}" data-k="empN" type="number" min="0" step="any" value="${emN}" placeholder="¿Cuántas?" style="width:7.5em"${dl}><input class="inp" data-i="${i}" data-k="empU" value="${esc(em?.u||"")}" placeholder="${emT==="men"?"unidad":"paquete"}" style="width:8em"${dl}></span>
+    <span class="hint" data-emph="${i}">${U0.up?`${fmtN(it.cant)} ${esc(it.u)} = ${fmtN(+(it.cant*fac).toFixed(3))} ${esc(U0.u)}`:""}</span>${eh?`<span class="hint">Propuesto: así lo cotizó este proveedor en ${esc(eh.id)}. Confírmalo al guardar.</span>`:""}</label>
+   <label class="f">Precio sin IVA por <span data-puu="${i}">${esc(up||it.u)}</span><input class="inp" data-i="${i}" data-k="pUni" type="number" min="0" step="any" value="${+it.precio>0?+(it.precio/(up?fac:1)).toFixed(2):""}"${dl}></label>
    <label class="f">IVA<select class="inp" data-i="${i}" data-k="iva"${dl}>${[0,5,19].map(v=>`<option value="${v}"${(+it.iva||0)===v?" selected":""}>${v} %</option>`).join("")}</select></label>
    <label class="f">o total con IVA<input class="inp" data-i="${i}" data-k="tot" type="number" min="0" step="any" placeholder="Calcula el precio"${dl}></label>
    <label class="f">Retención en la fuente${it.ret?"":`<span class="hint">Sugerido por ${esc(sugerirConcepto(it,id)[1])}</span>`}<select class="inp" data-i="${i}" data-k="ret">${retCfg().conceptos.map(c=>`<option value="${c.id}"${conceptoDe(it,id)===c.id?" selected":""}>${esc(c.n)}</option>`).join("")}</select></label>
@@ -1466,17 +1493,20 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   if(o.sol&&ords().get(id)?.dev){const txt=`Hola, te devolví el pedido ${id}: ${m}. Corrígelo y reenvíalo aquí: ${enlace(id)}`;abrir(`Pedido ${id} devuelto`,`<p>Quedó devuelto a <b>${esc(quien(o))}</b> con el motivo:</p><p class="o-nota">${esc(m)}</p><p class="muted small">Le llega el aviso en la app. Si quieres, avísale también por WhatsApp:</p><a class="btn pri" href="${wa(txt)}" target="_blank" rel="noopener">Avisar por WhatsApp</a>`,'<button class="btn" data-cerrar>Listo</button>')}};
  if($("#o-corr"))$("#o-corr").onclick=()=>dlgCorregir(id);if($("#o-edit"))$("#o-edit").onclick=()=>dlgCorregir(id,true);
  if($("#o-anular"))$("#o-anular").onclick=async ev=>{const m=await pedir("Anular el pedido","Motivo (queda registrado; el pedido no se borra)");if(m)guardando(ev.target,()=>guardar(n=>{n.anulada={por:me,fecha:hoy(),motivo:m}},"Pedido anulado."))};
- dlg.querySelectorAll('[data-k="tot"]').forEach(t=>t.oninput=()=>{const i=+t.dataset.i,it=o.items[i],a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fac=a?.factor||1;
+ dlg.querySelectorAll('[data-k="empT"],[data-k="empN"],[data-k="empU"]').forEach(x=>{x.addEventListener("input",()=>pintarEmp(+x.dataset.i));x.addEventListener("change",()=>pintarEmp(+x.dataset.i))});
+ dlg.querySelectorAll('[data-k="empT"]').forEach(x=>{const i=+x.dataset.i;if(x.value&&!o.items[i].emp)pintarEmp(i)});
+ dlg.querySelectorAll('[data-k="tot"]').forEach(t=>t.oninput=()=>{const i=+t.dataset.i,it=o.items[i],U=upForm(i,it),up=U.up,fac=U.fac;
   const iva=+dlg.querySelector(`[data-i="${i}"][data-k="iva"]`).value,tot=+t.value;if(tot>0&&+it.cant>0){const pu=tot/(1+iva/100)/it.cant;dlg.querySelector(`[data-i="${i}"][data-k="pUni"]`).value=+(up?pu/fac:pu).toFixed(2)}});
  if($("#o-ok"))$("#o-ok").onclick=ev=>guardando(ev.target,async()=>{const val=(i,k)=>dlg.querySelector(`[data-i="${i}"][data-k="${k}"]`)?.value?.trim()??null;const avisos=[];
-  await guardar(async n=>{const alzas=[],sin3=[];n.items.forEach((it,i)=>{if(it.anulado||val(i,"cot")===null)return;const lk=bloqueado(n,it);
+  await guardar(async n=>{const alzas=[],sin3=[],raros=[];n.items.forEach((it,i)=>{if(it.anulado||val(i,"cot")===null)return;const lk=bloqueado(n,it);
    if(cotsPend[i])it.cots=cotsPend[i];
    const pt=(lk&&it.prov)?null:val(i,"provTxt");if(pt!==null){const nit=(pt.match(/·\s*(\d+)\s*$/)||[])[1]||soloDig(pt);if(pt&&!provs().has(nit))throw{message:`Artículo ${i+1}: elige un proveedor de la lista (o créalo en Proveedores).`};if(pt)it.prov=nit;else delete it.prov}
    /* Con precio, cotización o soporte, el artículo debe tener proveedor (si ya venía así de antes, no estorba) */
    if(!it.prov){const pu0=+String(val(i,"pUni")||"").replace(",","."),ot0=val(i,"ocTipo"),tiene=pu0>0||+it.precio>0||!!val(i,"cot")||!!it.oc||(ot0!==null&&ot0!==""),o1=o0.items[i];
     if(tiene&&!(o1&&!o1.prov&&(+o1.precio>0||o1.cot||o1.oc)))throw{message:`Artículo ${i+1}: falta elegir el proveedor (escribe el nombre o el NIT y elígelo de la lista).`}}
    const at=lk?null:val(i,"artTxt");if(at){const c=(at.match(/·\s*(A\d+)\s*$/)||[])[1];if(!c||!arts().has(c))throw{message:`Artículo ${i+1}: elige un artículo del catálogo.`};it.art=c;delete it.txt}
-   const a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fac=a?.factor||1;
+   if(!lk&&val(i,"empT")!==null){const e=empForm(i);if(e===false)throw{message:`Artículo ${i+1}: escribe cuántas ${val(i,"empT")==="paq"?it.u+" trae el paquete":"unidades trae cada "+it.u} (casilla «La cotización viene por»).`};if(e)it.emp={u:e.u,f:+e.f.toPrecision(10)};else delete it.emp}
+   const U=upDe(it),up=U.up,fac=U.fac;
    const ocAntes=it.oc;for(const k of["cot","rem","fac"]){const v=val(i,k);if(v)it[k]=v;else delete it[k]}
    {const rt=val(i,"ret");if(rt)it.ret=rt}
    if(!(lk&&ocAntes)){const ot=val(i,"ocTipo");
@@ -1486,11 +1516,13 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
    if(it.oc&&!ocAntes){it.ocFecha=hoy();if(it.art&&!ultimoPrecio(it.art,id)&&(it.cots||[]).length<3&&!it.sin3)sin3.push(i)}
    if(!lk){const pu=+String(val(i,"pUni")||"").replace(",",".");if(pu>0){const p=up?pu*fac:pu;
     const ult=ultimoPrecio(it.art,id);
+    if(ult&&(p>=ult.precio*3||p<=ult.precio/3))raros.push(`${artNom(it)}: ${peso(p)} por ${it.u}, y la última compra fue ${peso(ult.precio)} (${ult.id}). ¿El precio es por paquete o caja? Revisa «La cotización viene por».`);
     if(ult&&p>ult.precio*1.05&&!(it.alza&&Math.abs(it.alza.nuevo-p)<.01))alzas.push({i,ant:ult.precio,nuevo:p,pct:(p-ult.precio)/ult.precio*100,de:ult.id});
-    else if(ult&&p<ult.precio*.7)avisos.push(`${artNom(it)}: bajó ${Math.round((ult.precio-p)/ult.precio*100)} % frente a la última compra (${peso(ult.precio)}); revisa que la unidad esté bien`);
+    else if(ult&&p<ult.precio*.7&&p>ult.precio/3)avisos.push(`${artNom(it)}: bajó ${Math.round((ult.precio-p)/ult.precio*100)} % frente a la última compra (${peso(ult.precio)}); revisa que la unidad esté bien`);
     if(it.alza&&Math.abs(it.alza.nuevo-p)>=.01)delete it.alza;it.precio=+p.toFixed(4)}else{delete it.precio;delete it.alza}
    it.iva=+val(i,"iva")}if(it.fac)it.facTipo=val(i,"facTipo");else delete it.facTipo;
    const st=val(i,"solTipo");if(st)it.sol={tipo:st,txt:val(i,"solTxt")||"",fecha:it.sol?.fecha||hoy(),por:it.sol?.por||me};else if(st==="")delete it.sol});
+  if(raros.length&&!await confirmar("Revisa la unidad del precio",`<p>${raros.map(esc).join("</p><p>")}</p><p class="muted small">Si la cotización viene por paquete o caja, elige «Paquete o caja» en «La cotización viene por» y escribe cuántas unidades trae: la app calcula el precio por unidad y la cantidad a comprar.</p>`,"Guardar así","Revisar"))return false;
   for(const i of sin3){const m=await pedir(`${artNom(n.items[i])}: artículo nuevo con menos de 3 cotizaciones`,"El procedimiento pide 3 cotizaciones para lo nuevo. ¿Por qué se compra así? (queda registrado)");if(!m)return false;n.items[i].sin3={motivo:m,por:me,fecha:hoy()}}
   if(alzas.length){const dec=await decidirAlzas(alzas,n);if(!dec)return false;
    for(const a of alzas){const it=n.items[a.i];if(dec[a.i]==="ok")it.alza={ant:+a.ant.toFixed(2),nuevo:+a.nuevo.toFixed(2),pct:+a.pct.toFixed(1),de:a.de,por:me,fecha:hoy()};else{delete it.precio;delete it.alza;it.recotizar={fecha:hoy(),por:me,ant:+a.ant.toFixed(2),cot:it.cot||""};delete it.cot}}}
@@ -1521,8 +1553,8 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   const q=(k,v)=>{const el=dlg.querySelector(`[data-i="${i}"][data-k="${k}"]`);if(el&&v!=null&&v!==""){el.value=v;el.dataset.r="ok"}};
   q("provTxt",(provs().get(c.prov)?.nombre||c.prov)+" · "+c.prov);q("pUni",c.pu);q("iva",c.iva);q("cot",c.cot);b.textContent=`Comparar cotizaciones (${r.cots.length})`;toast("Cotización elegida. Pulsa Guardar.",4000)});
  dlg.querySelectorAll('[data-k="ocTipo"]').forEach(sel=>sel.onchange=()=>{const n=dlg.querySelector(`[data-i="${sel.dataset.i}"][data-k="oc"]`),l=n.closest("label");l.hidden=sel.value!=="oc";if(sel.value==="oc")n.focus()});
- const pedirCambioIt=async(i,b)=>{const it=o.items[i],a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fac=up?a.factor:1;
-  const r=await pedirCambio(it,up?a.unidadPrecio:it.u,fac);if(!r)return;
+ const pedirCambioIt=async(i,b)=>{const it=o.items[i],U=upDe(it),fac=U.fac;
+  const r=await pedirCambio(it,U.u,fac);if(!r)return;
   guardando(b,()=>guardar(n=>{const x=n.items[i];x.cambio={tipo:"solicitud",ant:+x.precio,...(r.precio!=null?{nuevo:+(r.precio*fac).toFixed(4)}:{}),cantAnt:+x.cant,...(r.cant!=null?{cantNueva:r.cant}:{}),ivaAnt:+x.iva||0,...(r.iva!=null?{ivaNuevo:r.iva}:{}),...(r.art?{artAnt:x.art||null,artNuevo:r.art}:{}),motivo:r.motivo,por:me,fecha:hoy(),estado:"pendiente"}},"Cambio enviado a Gerencia para aprobación."))};
  if(window.BelAyuda)dlg.querySelectorAll("[data-lk]").forEach(p=>{const i=+p.dataset.lk,it=o.items[i],pend=it.cambio?.estado==="pendiente";
   BelAyuda.marcar(p,{tipo:"candado",resaltar:false,icDentro:p,popTras:p,texto:[it.oc?`Este artículo ya tiene soporte del precio (${docCompra(it)}), por eso el proveedor, el precio, el IVA y la cantidad no se cambian aquí.`:"Gerencia ya aprobó el precio de este artículo, por eso el proveedor, el precio, el IVA y la cantidad no se cambian aquí.",pend?"Ya hay un cambio esperando la aprobación de Gerencia.":"Si hay que corregir algo (precio, IVA, cantidad o el artículo), pide el cambio: cuando Gerencia lo apruebe se aplica solo."],
@@ -1556,19 +1588,27 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
     ${ITS.filter(x=>!r.filas.some(fl=>fl.i===x.i)).length&&r.filas.length?`<p class="muted small">Sin precio en esta cotización: ${ITS.filter(x=>!r.filas.some(fl=>fl.i===x.i)).map(x=>esc(artNom(x.it))).join(", ")}.</p>`:""}
     ${r.filas.length?'<button type="button" class="btn sm pri" id="cot-ap">Pasar estos datos al pedido</button>':""}</div>`;
    ayudaLeido(R,r,f,"cotización",leerCot);
-   if($("#cot-ap"))$("#cot-ap").onclick=async()=>{const pv=$("#cr-prov").value.trim(),nit=(pv.match(/·\s*(\d+)\s*$/)||[])[1]||(provs().has(pv.replace(/\D/g,""))?pv.replace(/\D/g,""):""),cot=$("#cr-cot").value.trim();
-    const sinP=!nit;/* sin proveedor se pasan igual los datos, pero queda "Proveedor pendiente" y no deja Guardar hasta elegirlo */
-    const val=(k,c)=>R.querySelector(`[data-cf="${k}"][data-ck="${c}"]`).value;let n=0;const nuevo={},borrar=[],nuevoFl=[];
+   if($("#cot-ap"))$("#cot-ap").onclick=async()=>{let pv=$("#cr-prov").value.trim(),nit=(pv.match(/·\s*(\d+)\s*$/)||[])[1]||(provs().has(pv.replace(/\D/g,""))?pv.replace(/\D/g,""):""),cot=$("#cr-cot").value.trim();
+    if(nit&&!provs().has(nit))nit="";const sinP=!nit;/* sin proveedor se pasan igual los datos, pero queda "Proveedor pendiente" y no deja Guardar hasta elegirlo */
+    const val=(k,c)=>R.querySelector(`[data-cf="${k}"][data-ck="${c}"]`).value;let n=0;const nuevo={},borrar=[],nuevoFl=[],empProp=[];
     r.filas.forEach((x,k)=>{const iv=val(k,"i");if(iv==="")return;
      if(iv==="F"){if(!nit){toast("Elige el proveedor para pasar el flete.");return}const pf=+val(k,"pu"),cf=x.cant>0?x.cant:1;if(pf>0){flPon(nit,pf*cf,+val(k,"iva"),cot);n++;nuevoFl.push(nit)}return}
      const i=+iv,it=o.items[i],pu=+val(k,"pu"),iva=+val(k,"iva");
      const q=(c,v)=>{const el=dlg.querySelector(`[data-i="${i}"][data-k="${c}"]`);if(el&&v!=null&&v!==""){el.value=v;el.dataset.r="ok"}};
-     const a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fac=a?.factor||1;
+     /* Si la cantidad de la cotización no es la del pedido y la relación es exacta (5.000 unidades / 50 = paquete de 100; 1 caja → 3.000 unidades), se propone "Viene por" */
+     let U=upForm(i,it);const tE=dlg.querySelector(`[data-i="${i}"][data-k="empT"]`);
+     if(tE&&!tE.disabled&&!U.up&&x.cant>0&&+it.cant>0&&Math.abs(x.cant-it.cant)>1e-9){const r1=it.cant/x.cant,r2=x.cant/it.cant,ent=r=>r>=2&&Math.abs(r-Math.round(r))<1e-6;
+      const pr=ent(r1)?["paq",Math.round(r1),"paquete"]:ent(r2)?["men",Math.round(r2),"unidad"]:null;
+      if(pr){tE.value=pr[0];const nN=dlg.querySelector(`[data-i="${i}"][data-k="empN"]`),nU=dlg.querySelector(`[data-i="${i}"][data-k="empU"]`);nN.value=pr[1];if(!nU.value)nU.value=pr[2];pintarEmp(i);U=upForm(i,it);
+       empProp.push([i,`La cotización trae ${fmtN(x.cant)} y el pedido ${fmtN(it.cant)} ${it.u}: propuse «${empTxt(it,{u:pr[2],f:pr[0]==="paq"?1/pr[1]:pr[1]})}». Confírmalo o corrígelo antes de Guardar.`])}
+      else empProp.push([i,`La cotización trae ${fmtN(x.cant)} y el pedido ${fmtN(it.cant)} ${it.u}. Si viene por paquete o caja, indícalo aquí.`])}
+     const up=U.up,fac=U.fac;
      /* Si la cotización viene en la unidad de precio (kg, caja…), el unitario ya está en esa unidad */
      const enUP=up&&x.cant!=null&&Math.abs(x.cant-it.cant*fac)<Math.abs(x.cant-it.cant);
      if(nit)q("provTxt",provs().get(nit).nombre+" · "+nit);else{const pe=dlg.querySelector(`[data-i="${i}"][data-k="provTxt"]`);if(pe&&!pe.disabled&&!pe.value.trim()){pe.placeholder="Proveedor pendiente: escribe y elige";pe.style.borderColor="#C0392B"}}if(cot)q("cot",cot);if(pu>0)q("pUni",+(up&&!enUP?pu/fac:pu).toFixed(2));q("iva",iva);n++;
      if(nit){const key=nit+"|"+claveDesc(x.desc),kv=nit+"|"+claveVieja(x.desc),AM=DB.docs(COL.cfg).get("cot_alias")?.m||{};if(claveDesc(x.desc)&&AM[key]!==norm(artNom(it)))nuevo[key]=norm(artNom(it));if(kv!==key&&AM[kv]&&AM[kv]!==norm(artNom(it)))borrar.push(kv)}});
     if(nit)for(const d of r.doms||[])if((DB.docs(COL.cfg).get("cot_alias")?.m||{})["dom|"+d]!==nit&&!/gmail|hotmail|outlook|yahoo/.test(d))nuevo["dom|"+d]=nit;
+    if(window.BelAyuda)for(const[i,t]of empProp){const sel=dlg.querySelector(`[data-i="${i}"][data-k="empT"]`);if(sel)BelAyuda.marcar(sel,{tipo:"ayuda",nivel:"warn",abierto:true,popTras:sel.closest("label"),texto:t})}
     toast(n?(sinP?`Datos pasados a ${n} artículo${n>1?"s":""}. PROVEEDOR PENDIENTE: no pude identificarlo; escríbelo y elígelo de la lista en cada artículo (marcado en rojo) antes de Guardar.`:`Datos pasados a ${n} artículo${n>1?"s":""}. Revisa los campos en verde y pulsa Guardar.`):"No asignaste ningún renglón a un artículo del pedido: elige el artículo en la columna resaltada.",5000);if(!n)selSinAsignar(R);
     /* Aprender: la próxima cotización de este proveedor ya propone el mismo artículo */
     if((Object.keys(nuevo).length||borrar.length)&&S.gestion){try{const cur=DB.docs(COL.cfg).get("cot_alias")||{m:{}},m={...cur.m,...nuevo};for(const k of borrar)delete m[k];await DB.set(COL.cfg,"cot_alias",{m})}catch(e){}}}}
@@ -1606,7 +1646,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
    R.oninput=R.onchange=e=>{if(e.target.matches("[data-ff],#fx-num"))calc()};
    R.onclick=e=>{const bf=e.target.closest("[data-fixf]");
     if(bf){const xs=filas().filter(x=>x.i==="F"),nit=r.nit||activos(o).map(i=>i.prov).find(Boolean);if(!xs.length||!nit)return;const v=xs.reduce((s,x)=>s+(+x.cant||1)*x.pu,0);flPon(nit,v,xs[0].iva,"");ov.F={v:flPend[nit].v,iva:flPend[nit].iva};calc();toast("Flete del pedido ajustado a la factura. Pulsa Guardar para confirmar el cambio.",5000);return}
-    const b=e.target.closest("[data-fix]");if(!b)return;const i=+b.dataset.fix,xs=filas().filter(x=>x.i===i),x=xs[0],it=o.items[i],a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fc=a?.factor||1;
+    const b=e.target.closest("[data-fix]");if(!b)return;const i=+b.dataset.fix,xs=filas().filter(x=>x.i===i),x=xs[0],it=o.items[i],U=upDe(it),up=U.up,fc=U.fac;
     const enUP=xs.length===1&&up&&x.cant!=null&&Math.abs(x.cant-it.cant*fc)<Math.abs(x.cant-it.cant);
     const precio=xs.length===1?(enUP?x.pu*fc:x.pu):xs.reduce((s,y)=>s+(y.cant||0)*y.pu,0)/(+it.cant||1);
     const q=(c,v)=>{const el=dlg.querySelector(`[data-i="${i}"][data-k="${c}"]`);if(el&&v!=null&&v!==""){el.value=v;el.dataset.r="ok"}};
@@ -1616,9 +1656,9 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
     if(!num){toast("Escribe el número de la factura.");$("#fx-num").focus();return}
     if(!as.length){toast("Asigna al menos un renglón de la factura a un artículo del pedido.");return}
     /* Diferencias de cantidad, precio o IVA: no basta un comentario. Se propone ajustar el pedido a la factura y lo aprueba Gerencia (11 dic) */
-    const rowsA=filas(),props=[];for(const i of new Set(as.map(x=>x.i))){const it=o.items[i];if(!it||it.anulado)continue;const xs=rowsA.filter(x=>x.i===i),a=it.art?arts().get(it.art):null,up=a?.unidadPrecio&&a.unidadPrecio!==a.unidad,fc=a?.factor||1;
+    const rowsA=filas(),props=[];for(const i of new Set(as.map(x=>x.i))){const it=o.items[i];if(!it||it.anulado)continue;const xs=rowsA.filter(x=>x.i===i),U=upDe(it),up=U.up,fc=U.fac;
      const cq=xs.reduce((s2,x)=>s2+(+x.cant||0),0),enUP=up&&xs.length&&Math.abs(cq-it.cant*fc)<Math.abs(cq-it.cant),cant=it.grp?+it.cant:+(enUP?cq/fc:cq).toFixed(4),sub=xs.reduce((s2,x)=>s2+(+x.cant||0)*(+x.pu||0),0),precio=cq>0?+(sub/(enUP?cq/fc:cq)).toFixed(4):+it.precio,iva=xs[0]?+xs[0].iva:+it.iva;
-     if(Math.abs(cant-(+it.cant))>0.0001||Math.abs(precio-(+it.precio))>Math.max(0.5,(+it.precio)*0.001)||iva!==+(it.iva||0))props.push({i,it,cant:cq>0?cant:+it.cant,precio,iva,up,fc,uP:up?a.unidadPrecio:it.u})}
+     if(Math.abs(cant-(+it.cant))>0.0001||Math.abs(precio-(+it.precio))>Math.max(0.5,(+it.precio)*0.001)||iva!==+(it.iva||0))props.push({i,it,cant:cq>0?cant:+it.cant,precio,iva,up,fc,uP:U.u})}
     let motivo="",aj=null;
     if(props.length){aj=await dlgAjusteFactura(num,props);if(!aj)return;motivo=aj.motivo}
     else if(K.issues.length){motivo=await pedir("La factura no coincide del todo con el pedido",`Diferencias: ${K.issues.join(" ")} Escribe por qué se registra así (queda guardado).`);if(!motivo)return}
@@ -1756,12 +1796,12 @@ function vPagos(){const w=cargando(COL.ord,COL.prov,COL.art,COL.cfg,COL.pag,...(
  const pg=S.pg,sm=semana(hoy()),pres=(DB.docs(COL.cfg).get("presupuestos")||{})[sm.k],tab=S.gestion?pg.tab:"lotes";
  const tabs=S.gestion?`<div class="tabs"><button class="tab${tab==="prog"?" on":""}" data-pgtab="prog">Programar pagos</button><button class="tab${tab==="lotes"?" on":""}" data-pgtab="lotes">Lotes enviados</button></div>`:"";
  let h=`<div class="row hrow"><h2 style="color:var(--brand)">Pagos</h2><span class="spacer"></span>${S.gestion?'<button class="btn sm" data-pgret>Tabla de retenciones</button>':""}</div>${tabs}`;
- if(tab==="prog"){const L=listosPago();for(const k of [...pg.sel.keys()])if(!L.some(x=>x.key===k))pg.sel.delete(k);const sel=[...pg.sel].reduce((a,[k,b])=>a+b-Math.min(+pg.cr.get(k)?.v||0,b),0),queda=pres?pres.valor-sel:null;
+ if(tab==="prog"){const L=listosPago();for(const k of [...pg.sel.keys()])if(!L.some(x=>x.key===k))pg.sel.delete(k);const sel=[...pg.sel].reduce((a,[k,b])=>a+b-Math.min(+pg.cr.get(k)?.v||0,b),0),LSem=[...lotes()].filter(([,l])=>l.sem===sm.k).sort((a,b)=>a[0].localeCompare(b[0])),env=LSem.reduce((a,[,l])=>a+totTransf(l),0),queda=pres?pres.valor-env-sel:null;
   const Lv=pg.q.trim()?L.filter(x=>coincidePago(x,pg.q)):L,ocu=[...pg.sel.keys()].filter(k=>!Lv.some(x=>x.key===k)).length;
   h+=`<div class="panel pg-bar"><div><span class="muted small">Semana ${sm.n} · ${fecha(sm.desde)} al ${fecha(sm.hasta)}</span>
    ${S.rol==="admin"?`<label class="pg-pres">Presupuesto de la semana <input class="inp" id="pg-pres" type="text" inputmode="numeric" value="${pres?peso(pres.valor):""}" placeholder="$"> <button class="btn sm pri" data-pgpres>Guardar</button></label>`:`<b>Presupuesto: ${pres?peso(pres.valor):"<span class='warn-t'>Gerencia aún no lo ha definido</span>"}</b>`}</div>
-   <div class="pg-sum"><span>Seleccionado <b>${peso(sel)}</b></span>${queda!=null?`<span>Queda <b class="${queda<0?"bad-t":""}">${peso(queda)}</b></span>`:""}</div></div>
-   ${queda!=null&&queda<0?`<p class="sug">La selección pasa el presupuesto de la semana por ${peso(-queda)}.</p>`:""}
+   <div class="pg-sum">${LSem.length?`<span>Ya enviado esta semana <b>${peso(env)}</b> <span class="muted small">(${LSem.map(([lid,l])=>`${esc(lid.replace("PAG-"+sm.k+"-","Lote "))}: ${peso(totTransf(l))}`).join(" · ")})</span></span>`:""}<span>Seleccionado <b>${peso(sel)}</b></span>${queda!=null?`<span>Queda <b class="${queda<0?"bad-t":""}">${peso(queda)}</b></span>`:""}</div></div>
+   ${queda!=null&&queda<0?`<p class="sug">${sel?"La selección pasa":"Lo enviado pasa"} el presupuesto de la semana por ${peso(-queda)}${env?` (ya se enviaron ${peso(env)} en ${LSem.length} lote${LSem.length>1?"s":""})`:""}.</p>`:""}
    <p class="ro-note">Compras con OC o cotización (la factura se registra después), con saldo por pagar. Si lo cotizado de un pedido llega a $1.000.000, espera la aprobación de Gerencia. Los proveedores salen en orden alfabético. El valor a pagar ya descuenta las retenciones; puedes pagar una parte (abono) y el saldo queda para otra semana.</p>
    ${L.length?`<div class="tools pg-q"><input class="inp" type="search" id="pgq" placeholder="Buscar proveedor, NIT, pedido, OC, cotización o factura" value="${esc(pg.q)}" aria-label="Buscar en programar pagos">${pg.q.trim()?`<button class="btn sm" data-pgqx>✕ Quitar filtro</button><span class="muted small">${Lv.length} de ${L.length} líneas</span>`:""}</div>`:""}
    ${ocu?`<p class="sug">${ocu===1?"1 línea marcada no se ve":ocu+" líneas marcadas no se ven"} por el filtro; igual cuenta${ocu===1?"":"n"} en el total y se envía${ocu===1?"":"n"} a Contabilidad. <button class="btn sm" data-pgqx>Ver todas</button></p>`:""}
@@ -1780,8 +1820,10 @@ function vPagos(){const w=cargando(COL.ord,COL.prov,COL.art,COL.cfg,COL.pag,...(
  const LS=[...lotes()].sort((a,b)=>b[0].localeCompare(a[0]));
  h+=LS.length?LS.map(([lid,l])=>loteHTML(lid,l)).join(""):'<div class="panel"><p class="muted">Aún no hay lotes de pago enviados.</p></div>';
  return h}
-function loteHTML(lid,l){const tot=(l.lineas||[]).reduce((a,x)=>a+(+x.valor||0),0),pag=(l.lineas||[]).filter(x=>x.pago).length,abierto=S.pg.lote===lid||!(l.lineas||[]).every(x=>x.pago&&(x.estado!=="diferencia")&&x.avisado);
- return`<details class="panel lote" data-lote-d="${lid}"${abierto?" open":""}><summary><b>${esc(lid)}</b><span class="muted small">${fecha(l.fecha)} · ${esc(persona(l.por))} · ${(l.lineas||[]).length} pagos · ${peso(tot)} · ${pag} de ${(l.lineas||[]).length} pagados</span></summary>
+/* Lo que se transfiere en un lote (sin el saldo a favor que se cruza) */
+const totTransf=l=>(l.lineas||[]).reduce((a,x)=>a+(+x.valor||0)-Math.min(+x.cruce?.valor||0,+x.valor||0),0);
+function loteHTML(lid,l){const tot=(l.lineas||[]).reduce((a,x)=>a+(+x.valor||0),0),tt=totTransf(l),pag=(l.lineas||[]).filter(x=>x.pago).length,abierto=S.pg.lote===lid||!(l.lineas||[]).every(x=>x.pago&&(x.estado!=="diferencia")&&x.avisado);
+ return`<details class="panel lote" data-lote-d="${lid}"${abierto?" open":""}><summary><b>${esc(lid)}</b><b class="lote-tot">Total ${peso(tot)}</b>${tt!==tot?`<span class="small">Por transferir <b>${peso(tt)}</b></span>`:""}<span class="muted small">${fecha(l.fecha)} · ${esc(persona(l.por))} · ${(l.lineas||[]).length} pagos · ${pag} de ${(l.lineas||[]).length} pagados</span></summary>
  <div class="row" style="margin:8px 0"><button class="btn sm" data-lxls="${lid}">Exportar a Excel</button></div>
  ${(l.lineas||[]).map((x,k)=>{const p=provs().get(x.nit)||{nombre:x.nit},c=ctas().get(x.nit),es=ESTP[x.estado]||["",""],sp=x.soporte;
   const acc=[];
