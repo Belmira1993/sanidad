@@ -1384,7 +1384,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   const eh=!it.emp&&!(+it.precio>0)&&it.prov?empHist(it.art,it.prov,id):null,em=it.emp||eh?.emp||null,emT=em?(em.f<1?"paq":"men"):"",emN=em?+(em.f<1?1/em.f:em.f).toFixed(4):"";
   const lk=bloqueado(o,it),dl=lk?" disabled":"",nuevoArt=it.art&&!it.oc&&!ultimoPrecio(it.art,id),nc=(it.cots||[]).length;
   return`<div class="oi${it.anulado?" anulado":""}${plegar?" cerr":""}" data-oi="${i}"><div class="oi-h"><span class="oi-n">${i+1}</span><div class="oi-t"><b>${esc(artNom(it))}</b>${!it.art?' <span class="chip warn">Nuevo, no está en el catálogo</span>':""}
-   <span class="sub">${fmtN(it.cant)} ${esc(it.u)}${it.nota?" · "+esc(it.nota):""}${pr?" · "+esc(pr.nombre):it.provPend?" · "+esc(it.provPend):""}${+it.precio>0?` · ${peso(totItem(it))} con IVA`:""}</span>
+   <span class="sub">${fmtN(it.cant)} ${esc(it.u)}${it.nota?" · "+esc(it.nota):""}${pr?" · "+esc(pr.nombre):it.provPend?" · "+esc(it.provPend):""}${+it.precio>0?` · ${peso(totItem(it))} con IVA`:""}${it.parte?` · <b>${fmtN(it.parte.cant)} ${esc(it.u)} pasaron a ${esc(it.parte.a)}</b>`:""}${it.deParte?` · <b>resto de ${esc(it.deParte.ord)}</b>`:""}</span>
    ${it.grp?`<span class="chip info" title="Se pide junto al proveedor con los otros pedidos del grupo">Compra agrupada ${esc(it.grp)}${(o2=>o2.length?" · con "+o2.map(esc).join(", "):"")([...new Set(grpDe(it.grp).filter(r=>!r.fuera&&r.id!==id).map(r=>r.id))])}</span>`:""}
    ${it.cambio?.estado==="pendiente"?`<span class="chip warn" title="${esc(cambioTxt(it))}">${it.cambio.tipo==="factura"?"Ajuste por factura esperando Gerencia":it.cambio.tipo==="solicitud"?"Cambio esperando Gerencia":"Cambio de precio esperando Gerencia"}</span>`:""}
    ${it.ocAjuste&&!it.ocAjuste.hecho?`<span class="chip warn">Ajustar la OC ${esc(it.ocAjuste.oc)} en World Office</span>${G?`<button type="button" class="linkbtn small" data-ocaj="${i}">Ya ajusté la OC</button>`:""}`:""}
@@ -1469,22 +1469,28 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   guardando(b,()=>guardar(n=>{n.aprob={ok,por:me,fecha:hoy()};if(motivo)n.aprob.motivo=motivo},ok?"Pedido aprobado.":"Pedido rechazado."))});
  dlg.querySelectorAll("[data-ir]").forEach(b=>b.onclick=()=>{const t=b.dataset.ir;if(!ords().has(t)){toast("Ese pedido no está cargado.");return}dlg.close();dlgOrden(t)});
  const bDiv=$("#o-div");if(bDiv)bDiv.onclick=()=>{const P=$("#div-p");if(P.innerHTML){P.innerHTML="";return}
-  P.innerHTML=`<div class="panel div-p"><b>Dejar para después</b><p class="small muted" style="margin:4px 0 8px">Marca lo que se compra más tarde. Pasa a un pedido nuevo con la misma aprobación, quien pidió y centro de costos. Aquí queda tachado y enlazado.</p>
-   ${(o.items||[]).map((x,i)=>movible(o,x)?`<label class="row" style="gap:8px;margin:4px 0"><input type="checkbox" data-divi="${i}"> <span><b>${esc(artNom(x))}</b> · ${fmtN(x.cant)} ${esc(x.u)}${+x.precio>0?" · "+peso(totItem(x)):""}</span></label>`:"").join("")}
+  P.innerHTML=`<div class="panel div-p"><b>Dejar para después</b><p class="small muted" style="margin:4px 0 8px">Marca lo que se compra más tarde. Pasa a un pedido nuevo con la misma aprobación, quien pidió y centro de costos, y queda enlazado. Si el proveedor solo tiene una parte, escribe en «Para después» la cantidad que falta: aquí queda el resto con su precio y lo que falta pasa sin precio, para cotizarlo de nuevo.</p>
+   ${(o.items||[]).map((x,i)=>movible(o,x)?`<div class="row div-l" style="gap:8px;margin:4px 0;align-items:center;flex-wrap:wrap"><label class="row" style="gap:8px;flex:1;min-width:200px"><input type="checkbox" data-divi="${i}"> <span><b>${esc(artNom(x))}</b> · ${fmtN(x.cant)} ${esc(x.u)}${+x.precio>0?" · "+peso(totItem(x)):""}</span></label>${+x.cant>1&&(ger||(!x.oc&&!o.ger?.ok))?`<label class="small muted row" style="gap:6px">Para después<input class="inp" type="number" min="0" step="any" data-divc="${i}" placeholder="Todo" style="width:90px" aria-label="Cantidad para después de ${esc(artNom(x))}"> ${esc(x.u)}</label>`:+x.cant>1?'<span class="small muted">Precio ya aprobado: para pasar solo una parte, pídelo a Gerencia</span>':""}</div>`:"").join("")}
    <label class="f" style="margin-top:8px">Motivo<input class="inp" id="div-m" placeholder="Ej.: no es urgente, esperar presupuesto"></label>
    <div class="row" style="margin-top:8px"><button type="button" class="btn pri sm" id="div-ok">Pasar a un pedido nuevo</button><button type="button" class="btn sm" id="div-x">Cancelar</button></div></div>`;
   P.scrollIntoView({block:"nearest"});$("#div-x").onclick=()=>P.innerHTML="";
+  P.querySelectorAll("[data-divc]").forEach(n=>n.oninput=()=>{const c=P.querySelector(`[data-divi="${n.dataset.divc}"]`);if(+n.value>0)c.checked=true});
   $("#div-ok").onclick=ev=>{const sel=[...P.querySelectorAll("[data-divi]:checked")].map(x=>+x.dataset.divi),mot=$("#div-m").value.trim();
+   /* Cantidad para después (17 dic 2026): vacía = el artículo completo; menor que la cantidad = se parte el artículo */
+   const qd={};for(const i of sel){const v=P.querySelector(`[data-divc="${i}"]`)?.value.trim(),c=+o.items[i].cant;if(v===""||v==null)continue;const q=+v;
+    if(!(q>0)){toast(`${artNom(o.items[i])}: la cantidad para después debe ser mayor que 0 (o déjala vacía para pasar todo).`);return}
+    if(q>c){toast(`${artNom(o.items[i])}: la cantidad para después no puede ser mayor que ${fmtN(c)}.`);return}if(q<c)qd[i]=q}
    if(!sel.length){toast("Marca los artículos que se compran después.");return}if(!mot){toast("Escribe el motivo.");$("#div-m").focus();return}
-   if(sel.length>=activos(o).length){toast("Debe quedar al menos un artículo en este pedido.");return}
+   if(sel.filter(i=>!(i in qd)).length>=activos(o).length){toast("Debe quedar al menos un artículo en este pedido (o escribe la cantidad que pasa para después).");return}
    guardando(ev.target,async()=>{const fresca=await DB.fresco(COL.ord,id);if(fresca&&JSON.stringify(fresca)!==JSON.stringify(o0)){toast("Otra persona cambió este pedido mientras lo tenías abierto. Se recargó: revisa y vuelve a intentar.",6000);dlgOrden(id);return}
-    const b=JSON.parse(JSON.stringify(fresca||o0));if(sel.some(i=>!movible(b,b.items[i]))||activos(b).length-sel.length<1){toast("El pedido cambió; revisa los artículos.");dlgOrden(id);return}
+    const b=JSON.parse(JSON.stringify(fresca||o0));if(sel.some(i=>!movible(b,b.items[i])||(i in qd&&+b.items[i].cant!==+o.items[i].cant))||activos(b).length-sel.filter(i=>!(i in qd)).length<1){toast("El pedido cambió; revisa los artículos.");dlgOrden(id);return}
     const k=await DB.siguiente(),nid="ORD-"+String(k).padStart(4,"0"),f=hoy(),nu=JSON.parse(JSON.stringify(b));
     for(const q of["pagos","ger","dev","devs","partes","visto","anulada","hist"])delete nu[q];
-    nu.n=k;nu.items=sel.map(i=>{const c=JSON.parse(JSON.stringify(b.items[i]));for(const q of["rem","rec","fac","facTipo","sol"])delete c[q];return c});nu.de={ord:id,por:me,fecha:f,motivo:mot};
+    nu.n=k;nu.items=sel.map(i=>{const c=JSON.parse(JSON.stringify(b.items[i]));for(const q of["rem","rec","fac","facTipo","sol"])delete c[q];
+     if(i in qd){for(const q of["precio","iva","cot","oc","ocTipo","prov","provPend","emp","cambio","cots","parte"])delete c[q];c.cant=qd[i];c.deParte={ord:id,cant:+b.items[i].cant}}return c});nu.de={ord:id,por:me,fecha:f,motivo:mot};
     await DB.insert(COL.ord,nid,nu);
-    for(const i of sel)b.items[i].anulado={por:me,fecha:f,motivo:"Para después: "+mot,a:nid};b.partes=[...(b.partes||[]),{ord:nid,por:me,fecha:f,motivo:mot}];
-    await DB.set(COL.ord,id,b);toast(`Listo: ${sel.length} artículo${sel.length>1?"s":""} pasaron a ${nid}.`,5000);dlg.close();render()})}};
+    for(const i of sel){if(i in qd){const x=b.items[i],antes=+x.cant;x.cant=+(antes-qd[i]).toFixed(6);x.parte={a:nid,cant:qd[i],antes,por:me,fecha:f,motivo:mot}}else b.items[i].anulado={por:me,fecha:f,motivo:"Para después: "+mot,a:nid}}b.partes=[...(b.partes||[]),{ord:nid,por:me,fecha:f,motivo:mot}];
+    await DB.set(COL.ord,id,b);toast(`Listo: ${sel.length} artículo${sel.length>1?"s pasaron":" pasó"} a ${nid}${Object.keys(qd).length?` (${Object.keys(qd).length} en parte)`:""}.`,5000);dlg.close();render()})}};
  dlg.querySelectorAll("[data-gap]").forEach(b=>b.onclick=async()=>{const ok=b.dataset.gap==="1";let motivo="";
   if(!ok){motivo=await pedir("No aprobar el gasto","Motivo (lo verá quien pidió y Compras). El pedido queda cerrado; si se puede corregir, usa «Devolver para corregir».");if(!motivo)return}
   guardando(b,()=>guardar(n=>{if(n.ger?.ok)n.gerHist=[...(n.gerHist||[]),n.ger];n.ger={ok,por:me,fecha:hoy(),...(motivo?{motivo}:{}),...(ok?{monto:Math.round(totOrden(n)),its:n.items.map((it,i)=>!it.anulado&&it.prov&&+it.precio>0?i:-1).filter(i=>i>=0)}:{})}},ok?"Gasto aprobado.":"Gasto no aprobado."))});
