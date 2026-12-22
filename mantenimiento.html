@@ -727,7 +727,7 @@ function dlgOrden(id){const o=ords().get(id);if(!o)return;const e=estadoM(o),me=
   ${TEC&&o.asignado&&!o.inicio&&!o.terminado&&!o.anulada?'<button class="btn" id="o-ini">Iniciar</button>':""}
   ${TEC&&o.asignado&&!o.terminado&&!o.anulada?(o.espera&&!o.espera.fin?'<button class="btn" id="o-esp-fin">Retomar</button>':'<button class="btn" id="o-esp">En espera</button>'):""}
   ${TEC&&o.asignado&&!o.terminado&&!o.anulada?'<button class="btn pri" id="o-fin">Terminar</button>':'<button class="btn" data-cerrar>Cerrar</button>'}`);
- dlg.classList.add("ancho");dlg.onclose=()=>dlg.classList.remove("ancho");
+ dlg._ord={id,j:JSON.stringify(o)};dlg.classList.add("ancho");dlg.onclose=()=>dlg.classList.remove("ancho");
  const guardar=async(fn,msg)=>{const fr=await DB.fresco(COLM.ord,id);const n=JSON.parse(JSON.stringify(fr||o));if(await fn(n)===false)return;await DB.set(COLM.ord,id,n);toast(msg);dlgOrden(id);render()};
  const B=(s,f)=>{const b=$(s);if(b)b.onclick=ev=>guardando(ev.target,()=>f(ev))};
  B("#o-asig",()=>guardar(n=>{const t=$("#o-tec").value;n.prioridad=$("#o-pri").value;if(t&&t!==n.asignado){n.asignado=t;n.asignadoPor=ME();n.fechaAsig=ahora()}else if(!t&&n.asignado&&!n.inicio){delete n.asignado;delete n.asignadoPor;delete n.fechaAsig}},"Solicitud actualizada."));
@@ -932,8 +932,9 @@ function dlgPrestar(k){const i=items().get(k),s=stock().get(k)||{};if((s.disp||0
  $("#pr-ok").onclick=ev=>guardando(ev.target,async()=>{const c=+$("#pr-c").value;if(!(c>0)||c>s.disp)throw{message:`Puedes prestar hasta ${s.disp}.`};const d={item:k,a:$("#pr-a").value,cant:c,por:ME(),fecha:ahora()};const n=$("#pr-n").value.trim();if(n)d.nota=n;
   await DB.set(COLM.pre,"PR-"+Date.now().toString(36).toUpperCase(),d);dlg.close();toast("Préstamo registrado.");render()})}
 
-function abrir(titulo,cuerpo,pie){const tt=toast.el,tin=tt&&dlg.contains(tt);dlg.innerHTML=`<div class="dlg-h"><h3>${titulo}</h3><button class="x" aria-label="Cerrar" data-cerrar>×</button></div><div class="dlg-b">${cuerpo}</div>${pie?`<div class="dlg-f">${pie}</div>`:""}`;
+function abrir(titulo,cuerpo,pie){const tt=toast.el,tin=tt&&dlg.contains(tt);dlg._ord=null;dlg.innerHTML=`<div class="dlg-h"><h3>${titulo}</h3><button class="x" aria-label="Cerrar" data-cerrar>×</button></div><div class="dlg-b">${cuerpo}</div>${pie?`<div class="dlg-f">${pie}</div>`:""}`;
  if(tin)dlg.appendChild(tt);dlg.querySelectorAll("[data-cerrar]").forEach(b=>b.onclick=()=>dlg.close());if(!dlg.open)dlg.showModal()}
+for(const t of["input","change"])$("#dlg").addEventListener(t,()=>{if($("#dlg")._ord)$("#dlg")._ord.toc=true});
 async function guardando(btn,fn){const t=btn.textContent;btn.disabled=true;btn.textContent="Guardando…";try{await fn()}catch(e){toast(e.message||"No se pudo guardar.",5000)}finally{btn.disabled=false;btn.textContent=t}}
 function pedir(titulo,label){return new Promise(res=>{const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>${esc(titulo)}</h3></div><div class="dlg-b"><label class="f">${esc(label)}<textarea id="p2-t"></textarea></label></div>
  <div class="dlg-f"><button class="btn" id="p2-no">Cancelar</button><button class="btn pri" id="p2-si">Aceptar</button></div>`;let r=null;
@@ -1028,10 +1029,16 @@ async function init(){$("#bell").onclick=verPendientes;
   const mb=document.querySelector(".modbtn");if(mb)mb.addEventListener("click",e=>{if(!matchMedia("(max-width:760px)").matches)return;e.preventDefault();BelAyuda.menu(mb,[{t:"Cambiar de módulo",f:()=>{location.href=mb.href}},{t:"Reportar un problema",f:()=>BelAyuda.reportar()},...(esAdm?[{t:"Ver reportes de problemas",f:()=>BelAyuda.verReportes()}]:[])])})}
  DB=makeDb(sb);
  try{const{data:eq}=await sb.rpc("personal_mant");for(const x of eq||[])S.equipo.set(x.email.toLowerCase(),{...x,email:x.email.toLowerCase()})}catch{}
- for(const c of [COLM.ord,COLM.eq,"compras_config",...(S.staff?[COLM.inv,COLM.mov,COLM.pre,COLM.cfg]:[])])DB.on(c,()=>{if(!dlg.open)render();abrirPendiente()});
+ for(const c of [COLM.ord,COLM.eq,"compras_config",...(S.staff?[COLM.inv,COLM.mov,COLM.pre,COLM.cfg]:[])])DB.on(c,()=>{if(!dlg.open)render();else alDia();abrirPendiente()});
  ir();abrirPendiente()}
 function rolDe(u){const am=u?.app_metadata||{};return am.rol==="admin"?"admin":(am.modulos&&am.modulos.mantenimiento)||""}
-function abrirPendiente(){if(S.abrir&&DB&&DB.listo(COLM.ord)&&DB.listo(COLM.eq)){const id=S.abrir;S.abrir=null;if(ords().has(id))dlgOrden(id);else toast(`No encontré la solicitud ${id} o no tienes acceso a ella.`,5000)}}
+/* La solicitud que se abre desde un aviso o enlace se trae primero de la base: la copia del celular puede no tener el último cambio (22 dic, igual que en Compras) */
+async function abrirPendiente(){if(!(S.abrir&&DB&&DB.listo(COLM.ord)&&DB.listo(COLM.eq)))return;const id=S.abrir;S.abrir=null;toast(`Abriendo ${id}…`,1500);
+ try{await withTimeout(DB.fresco(COLM.ord,id),6000)}catch(e){}
+ if(document.querySelector("dialog[open]"))return;if(ords().has(id))dlgOrden(id);else toast(`No encontré la solicitud ${id} o no tienes acceso a ella.`,5000)}
+/* Si llega un cambio de la solicitud que está abierta y no se ha escrito nada, se vuelve a pintar (por ejemplo, para que salgan los botones que tocan) */
+function alDia(){setTimeout(()=>{const a=dlg._ord;if(!dlg.open||!a||a.toc||document.querySelectorAll("dialog[open]").length>1||dlg.querySelector("button:disabled"))return;
+ const n=ords().get(a.id);if(!n||JSON.stringify(n)===a.j)return;const y=dlg.scrollTop;dlgOrden(a.id);dlg.scrollTop=y;toast("La solicitud se actualizó con el último cambio.")},0)}
 init();
 })();
 </script>
