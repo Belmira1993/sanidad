@@ -2023,17 +2023,18 @@ async function paginaPDF(r){if(r.np===1&&r.f.size<8e6)return r.f;const PL=await 
 function comboExacto(L,v){for(const con of [true,false]){const e=o=>con?transfDe(o.x):Math.round(o.x.valor);if(L.length&&L.reduce((s,o)=>s+e(o),0)===v)return{L,con};
   const m=Math.min(L.length,14);for(let b=1;b<1<<m;b++){let s=0;for(let i=0;i<m;i++)if(b>>i&1)s+=e(L[i]);if(s===v)return{L:L.filter((_,i)=>i<m&&b>>i&1),con}}}return null}
 /* Cruza los comprobantes con todo lo que está por pagar en los lotes enviados */
-function cruzar(R){const P=[];for(const[lid,l]of lotes())(l.lineas||[]).forEach((x,k)=>{if(x.estado==="programado")P.push({lid,k,x})});P.sort(porOrd);
+function cruzar(R){const P=[];for(const[lid,l]of lotes())(l.lineas||[]).forEach((x,k)=>{if(x.estado==="programado")P.push({lid,k,x,fl:l.fecha})});P.sort(porOrd);
  const nits=[...new Set(P.map(o=>o.x.nit))],libre=new Set(P);
- for(const r of R){r.nit=r.man!==undefined?r.man:nits.find(n=>r.docs.some(d=>mismoNit(d,n)))||"";r.asig=[];r.tipo="";r.esp=0}
+ for(const r of R){r.nit=r.man!==undefined?r.man:nits.find(n=>r.docs.some(d=>mismoNit(d,n)))||"";r.asig=[];r.tipo="";r.esp=0;r.tarde=false}
  const usar=(r,A,tipo)=>{r.asig=A;r.tipo=tipo;for(const o of A)for(const q of libre)if(q.lid===o.lid&&q.k===o.k)libre.delete(q)};
- const de=n=>[...libre].filter(o=>o.x.nit===n);
- for(const r of R){if(!r.nit||!r.v||r.banco==="rechazado")continue;const c=comboExacto(de(r.nit),r.v);if(c)usar(r,repartir(c.L,r.v,c.con?c.L.map(o=>+o.x.cruce?.valor||0):null),"listo")}
- for(const r of R){if(r.tipo)continue;const L=r.nit?de(r.nit):[];
+ /* Un pago no puede ser de un lote que se envió después: solo cuenta si la persona elige el proveedor a mano */
+ const de=r=>[...libre].filter(o=>o.x.nit===r.nit&&(r.man||!r.fecha||!o.fl||o.fl<=r.fecha));
+ for(const r of R){if(!r.nit||!r.v||r.banco==="rechazado")continue;const c=comboExacto(de(r),r.v);if(c)usar(r,repartir(c.L,r.v,c.con?c.L.map(o=>+o.x.cruce?.valor||0):null),"listo")}
+ for(const r of R){if(r.tipo)continue;const L=r.nit?de(r):[];
   if(r.banco==="rechazado")r.tipo="rechazado";
   else if(L.length&&r.v){r.esp=L.reduce((s,o)=>s+transfDe(o.x),0);usar(r,repartir(L,r.v,L.map(o=>+o.x.cruce?.valor||0)),"revisar")}
   else if(!r.v||(!r.docs.length&&!r.nit))r.tipo="asignar";
-  else{r.ya=null;for(const[lid,l]of lotes())(l.lineas||[]).forEach((x,k)=>{if(x.pago&&x.pago.fecha===r.fecha&&r.docs.some(d=>mismoNit(d,x.nit))&&cubre(lid,k).reduce((s,o)=>s+pagadoTransf(o.x),0)===r.v)r.ya=lid});r.tipo=r.ya?"ya":"fuera"}}
+  else{r.ya=null;for(const[lid,l]of lotes())(l.lineas||[]).forEach((x,k)=>{if(x.pago&&x.pago.fecha===r.fecha&&r.docs.some(d=>mismoNit(d,x.nit))&&cubre(lid,k).reduce((s,o)=>s+pagadoTransf(o.x),0)===r.v)r.ya=lid});r.tipo=r.ya?"ya":"fuera";r.tarde=!r.ya&&!r.man&&!!r.nit&&[...libre].some(o=>o.x.nit===r.nit);if(!r.ya&&!r.man)r.nit=""}}
  return nits}
 function dlgComprobantes(){let R=null,nits=[];dlg.classList.add("ancho");dlg.addEventListener("close",()=>dlg.classList.remove("ancho"),{once:true});
  abrir("Subir comprobantes del banco",`<p style="margin-top:0">Sube el PDF con todos los comprobantes, uno por página. La app busca a qué proveedor y a qué OC corresponde cada uno; tú revisas antes de guardar.</p>
@@ -2046,6 +2047,7 @@ function dlgComprobantes(){let R=null,nits=[];dlg.classList.add("ancho");dlg.add
    <span class="sub">${r.docs[0]?"Documento "+esc(r.docs[0])+" · ":""}${r.fecha?fecha(r.fecha):'<span class="warn-t">sin fecha: se usa la de hoy</span>'} · página ${r.n} · <a href="#" data-cbv="${r.id}">ver</a></span>
    ${r.asig.length?`<span class="sub que">${r.asig.map(o=>`${esc(o.x.ord)} ${peso(o.v)}${o.cruce?` (incluye saldo a favor ${peso(o.cruce)})`:""}${o.v!==Math.round(o.x.valor)?` de ${peso(o.x.valor)}`:""}`).join(" · ")}</span>`:""}
    ${r.tipo==="revisar"?`<span class="sub warn-t">El banco pagó ${peso(r.v)} y por pagar hay ${peso(r.esp)} (${peso(Math.abs(r.v-r.esp))} de ${r.v>r.esp?"más":"menos"}). Si lo marcas, se registra lo pagado y lo que no cuadre queda como diferencia para que Gerencia la apruebe.</span>`:""}
+   ${r.tarde?'<span class="sub warn-t">Este proveedor tiene OC por pagar, pero en un lote enviado después de este pago. Si de verdad corresponde, elige el proveedor.</span>':""}
    ${r.tipo==="ya"||!r.v?"":`<label class="cb-a">Proveedor <select class="inp" data-cba="${r.id}"><option value="">Ninguno de los lotes</option>${nits.map(x=>`<option value="${esc(x)}"${x===r.nit?" selected":""}>${esc(nomProv(x))}</option>`).join("")}</select></label>`}</div>
    <b class="cb-v">${r.v?peso(r.v):"Sin valor"}</b></div>`};
  const pinta=()=>{nits=cruzar(R).sort((a,b)=>nomProv(a).localeCompare(nomProv(b),"es"));

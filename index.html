@@ -138,6 +138,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .estanque input{font-size:1.25rem;text-align:center;border:1px solid var(--line);border-radius:6px;min-height:48px;background:var(--surface);width:100%}
 .estanque select{grid-column:1/-1;border:1px solid var(--line);border-radius:6px;min-height:40px;background:var(--surface);padding:6px 8px}
 .estanque .who{grid-column:1/-1;font-size:.78rem;color:var(--ink-2);margin-top:-4px}
+.tq td,.tq th{padding:5px 4px}.tq td:first-child{position:sticky;left:0;background:var(--surface);min-width:92px;z-index:1}.inp.tq-i{width:74px;min-width:64px;padding:7px 6px;text-align:center}
 .savebar{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:18px 0 4px;z-index:4}
 @media (max-width:760px){.savebar{bottom:calc(62px + env(safe-area-inset-bottom,0px))}}
 .chart{position:relative;width:100%}
@@ -328,6 +329,7 @@ const AGUA=[
  {k:"ph",n:"pH",u:"",min:3,max:11,agg:"mean"},
  {k:"amoniaco",n:"Amoníaco total",u:"mg/L",min:0,max:20,agg:"max"},
  {k:"nitrito",n:"Nitritos",u:"mg/L",min:0,max:20,agg:"max"},
+ {k:"nitrato",n:"Nitratos",u:"mg/L",min:0,max:500,agg:"max"},
  {k:"turbidez",n:"Turbidez",u:"NTU",min:0,max:3000,agg:"max"},
  {k:"caudal",n:"Caudal de entrada",u:"L/s",min:0,max:20000,agg:"min"},
  {k:"tAire",n:"Temp. del aire",u:"°C",min:-5,max:40,agg:"max"},
@@ -378,7 +380,7 @@ function sv(tag,a,...kids){const e=document.createElementNS(SVGNS,tag);if(a)for(
 const MODS={
  tablero:{n:"Dashboard",d:"Lo más importante de Sanidad y Compras: lo bueno, lo que preocupa e indicadores.",ic:"M4 20V11|M10 20V5|M16 20v-6|M21 20H3"},
  sanidad:{n:"Sanidad",d:"Agua y clima, eventos sanitarios, lotes y alertas de las fincas.",ic:"M3 12c3-4 7-5 11-3l4-3v12l-4-3c-4 2-8 1-11-3z|M8 11h.01"},
- compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261221a"},
+ compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261222a"},
  mantenimiento:{n:"Mantenimiento",d:"Solicitudes, cronograma preventivo, equipos e inventario.",ic:"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z",url:"mantenimiento.html?v=20261212a"}};
 const ROLN={admin:"Administrador",registro:"Registro",lector:"Consulta",solicitante:"Solicita",aprobador:"Solicita y aprueba",compras:"Gestión de compras",tecnico:"Técnico",jefe:"Jefe de mantenimiento",director:"Dirección"};
 function modulosDe(u){const am=u?.app_metadata||{};const m=am.modulos&&typeof am.modulos==="object"?{...am.modulos}:{sanidad:am.rol||"registro"};
@@ -419,6 +421,98 @@ async function flush(){if(!S.db)return false;if(OB.busy)return false;OB.busy=tru
  finally{OB.busy=false}
  clearTimeout(OB.timer);if(OB.list.length)OB.timer=setTimeout(flush,30000);return!OB.list.length}
 window.addEventListener("online",()=>flush());
+
+/* ===== Agua por tanque (22 dic): cada medición queda en diario/{finca}-{mes}.tan[fecha][canal][hora] = {ph,…,r,p,t}. La hora es "HH:MM", o "manana"/"tarde" si no se anotó.
+   La temperatura de la entrada hora a hora queda en diario.th[fecha] = 24 valores (1 a. m. … 12 a. m.). ===== */
+const TAGUA=[...["oxigeno"].map(k=>AGUA.find(a=>a.k===k)),{k:"saturacion",n:"Saturación de oxígeno",u:"%",min:0,max:250,agg:"min"},...["ph","amoniaco","nitrito","nitrato","tAgua"].map(k=>AGUA.find(a=>a.k===k))];
+const TCORTO={oxigeno:"O₂ (mg/L)",saturacion:"O₂ (%)",ph:"pH",amoniaco:"NH₃ (mg/L)",nitrito:"NO₂ (mg/L)",nitrato:"NO₃ (mg/L)",tAgua:"T° (°C)"};
+const horaTxt=h=>{const m=/^(\d\d):(\d\d)$/.exec(h);if(!m)return(MOMENTOS[h]||h)+" (sin hora)";const n=+m[1];return`${n%12||12}:${m[2]} ${n<12?"a. m.":"p. m."}`};
+/* Junta las mediciones de los tanques: finca → día → [{c, h, valores}] */
+function leerTanques(envRaw){const T=new Map(FINCAS.map(f=>[f.id,new Map()]));
+ for(const doc of S.diario.values()){const m=T.get(doc.finca);if(!m)continue;
+  for(const[fecha,cans]of Object.entries(doc.tan||{})){const d=dn(fecha);if(d==null||!cans)continue;for(const[c,hs]of Object.entries(cans))for(const[h,v]of Object.entries(hs||{}))if(v){if(!m.has(d))m.set(d,[]);m.get(d).push({c,h,...v})}}
+  for(const[fecha,v]of Object.entries(doc.th||{})){const d=dn(fecha),V=(v||[]).filter(x=>x!=null);if(d==null||!V.length)continue;const e=envRaw.get(doc.finca),o=e.get(d)||{};o.th={tAgua:Math.max(...V),tMin:Math.min(...V),tProm:V.reduce((a,b)=>a+b,0)/V.length,horas:V.length,r:"Planilla de temperatura"};e.set(d,o)}}
+ for(const m of T.values())for(const L of m.values())L.sort((a,b)=>a.c.localeCompare(b.c,"es",{numeric:true})||a.h.localeCompare(b.h));
+ return T}
+const nomCanal=(f,c)=>S.piscis.get("_canales")?.c?.[f+"|"+c]?.n||(/^TANQUE\d/i.test(c)?"AT"+c.replace(/\D/g,""):c);
+/* Agua que vio un lote un día: lo medido en sus tanques y, si falta algo, lo de la entrada de agua */
+function envLote(M,u,d){const e=M.envDay(u.finca,d,u.fuente);if(!u.canales)return e;const L=(M.tan.get(u.finca)?.get(d)||[]).filter(x=>u.canales.get(x.c)?.dias.has(d)||(d>u.end&&u.canales.get(x.c)?.dias.has(u.end)));return L.length?{...(e||{}),...M.aggEnv(L)}:e}
+/* Agua de toda la finca un día (para comparar con la mortalidad de la finca): entrada y, si falta algo, el promedio de los tanques */
+function envFinca(M,f,d){const e=M.envDay(f,d),L=M.tan.get(f)?.get(d);if(!L)return e;const o={};for(const a of AGUA){const v=L.map(x=>num(x[a.k])).filter(x=>x!=null);if(v.length)o[a.k]=v.reduce((p,q)=>p+q,0)/v.length}return{...o,...(e||{})}}
+function fueraDeRango(x){return TAGUA.filter(a=>num(x[a.k])!=null&&["warn","bad"].includes(rango(a.k,num(x[a.k])))).map(a=>({a,v:num(x[a.k]),mal:rango(a.k,num(x[a.k]))==="bad"}))}
+const celda=(x,a)=>{const v=num(x[a.k]),r=v==null?null:rango(a.k,v);return el("td",{class:"n"},v==null?"—":r==="warn"||r==="bad"?el("span",{class:"chip "+(r==="bad"?"alta":"media"),text:fmtN(v,2).replace(/,?0+$/,"")}):fmtN(v,2).replace(/,00$|(,\d)0$/,"$1"))};
+/* Tabla de mediciones; con[…] elige columnas extra */
+function tablaTan(f,L,opt={}){const cols=TAGUA.filter(a=>L.some(x=>num(x[a.k])!=null));
+ return el("div",{class:"scroll"},el("table",null,el("thead",null,el("tr",null,opt.fecha?el("th",{text:"Fecha"}):null,el("th",{text:"Hora"}),el("th",{text:"Tanque"}),cols.map(a=>el("th",{class:"n",text:TCORTO[a.k]})),opt.mu?el("th",{class:"n",text:"Muertes ese día"}):null,el("th",{text:"Registró"}),opt.acc?el("th",{text:""}):null)),
+  el("tbody",null,L.map(x=>el("tr",null,opt.fecha?el("td",{text:fmtF(x.d)}):null,el("td",{class:"small",text:horaTxt(x.h)}),el("td",null,el("b",{text:nomCanal(f,x.c)}),x.nota?el("div",{class:"small muted",text:x.nota}):null),cols.map(a=>celda(x,a)),opt.mu?el("td",{class:"n",text:x.mu==null?"—":fmtN(x.mu)}):null,el("td",{class:"small",text:x.r||"—"}),opt.acc?el("td",null,opt.acc(x)):null)))))}
+/* Pantalla Agua › Por tanque */
+function aguaTanques(v){const M=S.M,st=S.dia,f=st.finca,d=dn(st.fecha),L=M.tan.get(f)?.get(d)||[];
+ const cans=new Map();for(const u of M.ubs){if(u.finca!==f||!u.canales)continue;for(const[c,cn]of u.canales)if(cn.dias.has(d)||(d>u.end&&u.activo&&cn.dias.has(u.end)))cans.set(c,{c,lote:u.lote.codigo})}
+ for(const x of L)if(!cans.has(x.c))cans.set(x.c,{c:x.c,lote:""});
+ const C=[...cans.values()].sort((a,b)=>nomCanal(f,a.c).localeCompare(nomCanal(f,b.c),"es",{numeric:true}));
+ const ah=new Date(),hora=el("input",{type:"time",class:"inp",value:st.fecha===hoyStr()?String(ah.getHours()).padStart(2,"0")+":"+String(ah.getMinutes()).padStart(2,"0"):"","aria-label":"Hora de la medición"});
+ const dr={},edit={},cuerpo=el("tbody");
+ const pinta=()=>{cuerpo.textContent="";for(const k of C){const o=dr[k.c]||(dr[k.c]={});cuerpo.append(el("tr",null,el("td",null,el("b",{text:nomCanal(f,k.c)}),el("div",{class:"small muted",text:edit[k.c]?"Corrigiendo "+horaTxt(edit[k.c]):k.lote})),TAGUA.map(a=>{const i=el("input",{type:"text",inputmode:"decimal",class:"inp tq-i",value:o[a.k]??"","aria-label":`${a.n} en ${nomCanal(f,k.c)}`,autocomplete:"off"});
+   const chk=()=>{const n=num(i.value);i.dataset.r=i.value.trim()===""?"":n==null||n<a.min||n>a.max?"bad":rango(a.k,n)||""};chk();i.addEventListener("input",()=>{o[a.k]=i.value;chk()});return el("td",null,i)})))}};pinta();
+ if(C.length)v.append(gap(),el("section",{class:"panel"},el("div",{class:"row"},el("h3",{text:"Medición por tanque"}),el("span",{class:"spacer"}),el("label",{class:"row small",style:"font-weight:600"},"Hora ",hora)),el("p",{class:"small muted",style:"margin:4px 0 10px",text:"Llena solo los tanques que mediste. Los campos se colorean si salen del rango para trucha."}),
+  el("div",{class:"scroll"},el("table",{class:"tq"},el("thead",null,el("tr",null,el("th",{text:"Tanque"}),TAGUA.map(a=>el("th",{text:TCORTO[a.k]})))),cuerpo))));
+ else v.append(gap(),card(null,el("p",{class:"muted",text:`No hay tanques con peces en ${fNom(f)} en esta fecha, según Piscis.`})));
+ const guardar=async()=>{if(!S.canWrite)return;const who=(S.me.name||S.me.email||"").trim(),t=new Date().toISOString(),errs=[],tan={};let n=0;
+  for(const k of C){const o={};let any=false;for(const a of TAGUA){const raw=String(dr[k.c]?.[a.k]??"").trim();if(!raw)continue;const x=num(raw);if(x==null||x<a.min||x>a.max){errs.push(`${nomCanal(f,k.c)}: ${a.n} ${raw} no es un valor posible`);continue}o[a.k]=x;any=true}
+   if(!any)continue;const h=edit[k.c]||hora.value;if(!h){errs.push("Escribe la hora de la medición");break}
+   if(!edit[k.c]&&L.some(x=>x.c===k.c&&x.h===h)){errs.push(`${nomCanal(f,k.c)} ya tiene una medición a esa hora: usa Corregir`);continue}
+   const vieja=edit[k.c]&&L.find(x=>x.c===k.c&&x.h===h);if(vieja)for(const a of TAGUA)if(vieja[a.k]!=null&&!(a.k in o))o[a.k]=null;
+   tan[k.c]={[h]:{...o,r:who,p:S.me.id||"",t}};n++}
+  if(errs.length)return toast("Corrige antes de guardar: "+errs.slice(0,3).join(". "),7000);if(!n)return toast("No hay cambios para guardar");
+  const mes=st.fecha.slice(0,7);btn.disabled=true;const ok=await enqueue({kind:"merge",path:`diario/${f}-${mes}`,base:{finca:f,mes},data:{tan:{[st.fecha]:tan}}});btn.disabled=false;
+  toast(ok?`Se guardaron ${n} tanque${n>1?"s":""}.`:"Guardado en este teléfono; se enviará cuando haya señal.",4500);if(ok){compute();render()}};
+ const btn=el("button",{class:"btn pri big",onclick:guardar,disabled:!S.canWrite},"Guardar medición por tanque");
+ if(L.length)v.append(gap(),card(`Mediciones del ${fmtF(d)} (${L.length})`,tablaTan(f,L,{acc:S.canWrite?x=>el("div",{class:"row",style:"gap:6px;flex-wrap:nowrap"},el("button",{class:"btn sm",onclick:()=>{edit[x.c]=x.h;dr[x.c]=Object.fromEntries(TAGUA.map(a=>[a.k,x[a.k]==null?"":String(x[a.k]).replace(".",",")]));pinta();cuerpo.closest("section").scrollIntoView({block:"start",behavior:"smooth"})}},"Corregir"),
+   el("button",{class:"btn sm danger",onclick:async()=>{if(!confirm(`¿Quitar la medición de ${nomCanal(f,x.c)} de las ${horaTxt(x.h)}?`))return;const ok=await enqueue({kind:"merge",path:`diario/${f}-${st.fecha.slice(0,7)}`,base:{finca:f,mes:st.fecha.slice(0,7)},data:{tan:{[st.fecha]:{[x.c]:{[x.h]:null}}}}});toast(ok?"Medición eliminada.":"Se quitará cuando haya señal.");if(ok){compute();render()}}},"Quitar")):null})));
+ /* Historial: un parámetro, tanque por fecha */
+ const F=[...(M.tan.get(f)||new Map()).keys()].filter(x=>x<=d).sort((a,b)=>b-a).slice(0,10).reverse();
+ if(F.length){const sel=el("select",{class:"inp","aria-label":"Parámetro"},TAGUA.map(a=>el("option",{value:a.k,text:a.n})));sel.value=S.tanVar||"ph";const caja=el("div");
+  const dib=()=>{S.tanVar=sel.value;const a=TAGUA.find(x=>x.k===sel.value),filas=new Map();for(const x of F)for(const y of M.tan.get(f).get(x)){const n=num(y[a.k]);if(n==null)continue;if(!filas.has(y.c))filas.set(y.c,{});const o=filas.get(y.c);o[x]=o[x]==null?n:a.agg==="max"?Math.max(o[x],n):Math.min(o[x],n)}
+   caja.textContent="";if(!filas.size)return caja.append(el("p",{class:"muted",text:`No hay mediciones de ${a.n.toLowerCase()} por tanque.`}));
+   caja.append(el("div",{class:"scroll"},el("table",null,el("thead",null,el("tr",null,el("th",{text:"Tanque"}),F.map(x=>el("th",{class:"n",text:ds(x).slice(8)+"/"+ds(x).slice(5,7)})))),el("tbody",null,[...filas].sort((p,q)=>nomCanal(f,p[0]).localeCompare(nomCanal(f,q[0]),"es",{numeric:true})).map(([c,o])=>el("tr",null,el("td",null,el("b",{text:nomCanal(f,c)})),F.map(x=>celda({[a.k]:o[x]},a))))))))};
+  sel.addEventListener("change",dib);dib();v.append(gap(),el("section",{class:"panel"},el("div",{class:"row",style:"margin-bottom:10px"},el("h3",{text:"Historial por tanque"}),el("span",{class:"spacer"}),sel),caja))}
+ if(C.length)v.append(el("div",{class:"savebar"},btn))}
+/* Tarjeta en la ficha del lote */
+function aguaLote(M,us){const out=[];for(const u of us){if(!u.canales)continue;const L=[];for(const[d,X]of M.tan.get(u.finca)||[])for(const x of X){const dia=u.canales.get(x.c)?.dias.get(d);if(dia)L.push({...x,d,mu:dia.mu})}
+  if(!L.length)continue;L.sort((a,b)=>b.d-a.d||a.c.localeCompare(b.c,"es",{numeric:true}));const mal=L.filter(x=>fueraDeRango(x).length).length;
+  out.push(card(`Agua por tanque de este lote${us.length>1?" · "+fNom(u.finca):""}`,el("p",{class:"small muted",style:"margin-top:-6px",text:`${L.length} mediciones en los tanques donde estaba el lote ese día${mal?`; ${mal} fuera de rango`:", todas en rango"}.${L.some(x=>x.oxigeno!=null)?"":" No hay oxígeno medido."}`}),tablaTan(u.finca,L.slice(0,12),{fecha:1,mu:1}),L.length>12?el("details",{style:"margin-top:8px"},el("summary",null,`Ver las otras ${L.length-12}`),tablaTan(u.finca,L.slice(12),{fecha:1,mu:1})):null))}return out}
+/* ----- Carga desde Excel: hoja de parámetros por tanque y hoja de temperatura por hora ----- */
+const tkey=h=>String(h??"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9%]/g,"");
+const TCOL=[[/^fecha/,"fecha"],[/^turno|^jornada|^momento/,"turno"],[/^hora/,"hora"],[/^tanque|^canal|^estanque/,"tanque"],[/^%|^saturacion/,"saturacion"],[/^o2|^oxigeno|^od$/,"oxigeno"],[/^ph/,"ph"],[/^no2|^nitrito/,"nitrito"],[/^no3|^nitrato/,"nitrato"],[/^nh3|^nh4|^amoni|^tan$/,"amoniaco"],[/^t.?agua|^temp/,"tAgua"],[/^responsable/,"r"],[/^observ|^nota/,"nota"]];
+const tcol=h=>{const k=tkey(h);return TCOL.find(([re])=>re.test(k))?.[1]||null};
+const HORAS=[...Array(24)].map((_,i)=>{const h=(i+1)%24;return(h%12||12)+(h<12?"am":"pm")});
+/* Busca el encabezado en las primeras filas (los formatos de Sanidad traen un título arriba) */
+function hojaAgua(h){for(let i=0;i<Math.min(8,h.rows.length);i++){const c=h.rows[i].map(tcol),k=h.rows[i].map(tkey);
+  if(c.includes("fecha")&&c.includes("tanque")&&c.includes("ph")&&!k.some(x=>/^mortalidad/.test(x)))return{tipo:"tanques",ini:i};
+  if(k[0]==="fecha"&&HORAS.filter(x=>k.includes(x)).length>=20)return{tipo:"temphora",ini:i}}return null}
+function horaDe(v,turno){let m=null;if(v instanceof Date&&!isNaN(v))m=[0,v.getHours(),v.getMinutes()];else if(typeof v==="number"&&v>0&&v<1){const t=Math.round(v*1440);m=[0,Math.floor(t/60),t%60]}else m=/^(\d{1,2})[:.](\d{2})/.exec(String(v??"").trim());
+ const pm=/^p|tarde/i.test(String(turno||"").trim());if(!m)return pm?"tarde":"manana";let h=+m[1];if(h>23||+m[2]>59)return pm?"tarde":"manana";if(pm&&h<12)h+=12;if(!pm&&h===12&&/^a/i.test(String(turno||"").trim()))h=0;return String(h).padStart(2,"0")+":"+String(m[2]).padStart(2,"0")}
+function planAgua(hojas){const R={n:0,nT:0,dias:new Set(),tanques:new Set(),errs:[],avisos:[],ops:[],sobre:0,desde:"",hasta:""};const ops=new Map(),M=S.M,t=new Date().toISOString();
+ const conocidos=new Map();for(const u of M.ubs)if(u.canales)for(const[c,cn]of u.canales)for(const n of [c,cn.nombre,nomCanal(u.finca,c)])conocidos.set(tkey(n),{f:u.finca,c});
+ const op=(f,fecha)=>{const mes=fecha.slice(0,7),path=`diario/${f}-${mes}`;let o=ops.get(path);if(!o)ops.set(path,o={kind:"merge",path,base:{finca:f,mes},data:{}});return o.data};
+ const fincaHoja=h=>{const s=norm(h.nombre+" "+h.rows.slice(0,h.ini).flat().join(" "));return FINCAS.find(x=>s.includes(norm(x.nombre)))||(/andina|trout/.test(s)?FINCAS.find(x=>x.id==="abriaqui"):null)};
+ const rango_=f=>{if(!R.desde||f<R.desde)R.desde=f;if(!R.hasta||f>R.hasta)R.hasta=f;R.dias.add(f)};let fDef=null;
+ for(const h of hojas)fDef=fDef||fincaHoja(h);
+ for(const h of hojas.filter(h=>h.tipo==="tanques")){const cab=h.rows[h.ini].map(tcol),fil=[];
+  h.rows.slice(h.ini+1).forEach((r,i)=>{const g=k=>{const j=cab.indexOf(k);return j<0?"":r[j]};if(String(g("tanque")??"").trim()==="")return;const lin=`${h.hoja||h.nombre}, fila ${(h.nf?.[h.ini+1+i]??h.ini+1+i)+1}`,tq=String(g("tanque")).trim();
+   const fecha=parseFecha(g("fecha"));if(!fecha)return R.errs.push(`${lin}: fecha no reconocida`);if(dn(fecha)>M.hoy)return R.errs.push(`${lin}: fecha futura`);
+   const cn=conocidos.get(tkey(tq));if(!cn)return R.errs.push(`${lin}: el tanque ${tq} no está en Piscis`);
+   const o={};let any=false;for(const a of TAGUA){const raw=g(a.k);if(String(raw??"").trim()==="")continue;const x=num(raw);if(x==null||x<a.min||x>a.max)return R.errs.push(`${lin}: ${a.n} = ${raw} no es un valor posible`);o[a.k]=x;any=true}
+   if(!any)return R.errs.push(`${lin}: no trae mediciones`);const nota=String(g("nota")??"").trim();if(nota)o.nota=nota.slice(0,200);
+   const hr=horaDe(g("hora"),g("turno"));if(!/:/.test(hr))R.avisos.push(`${lin}: ${tq} del ${fmtF(fecha)} no trae una hora válida («${String(g("hora"))}»); queda como «${MOMENTOS[hr].toLowerCase()}, sin hora».`);else if(+hr.slice(0,2)>=22||+hr.slice(0,2)<4)R.avisos.push(`${lin}: ${tq} del ${fmtF(fecha)} dice ${horaTxt(hr)} ¿No será ${horaTxt(String((+hr.slice(0,2)+12)%24).padStart(2,"0")+hr.slice(2))}?`);
+   fil.push({lin,fecha,tq,cn,hr,o:{...o,r:String(g("r")??"").trim()||S.me.name||"",p:S.me.id||"",t,imp:1}})});
+  const rep=new Map();for(const x of fil){const k=[x.cn.f,x.fecha,x.cn.c,x.hr].join("|");rep.set(k,[...(rep.get(k)||[]),x])}
+  for(const G of rep.values()){const v=x=>TAGUA.map(a=>x.o[a.k]??"").join();if(G.length>1&&new Set(G.map(v)).size>1){R.errs.push(`${G.map(x=>x.lin).join(" y ")}: ${G[0].tq} aparece ${G.length} veces el ${fmtF(G[0].fecha)} a la misma hora con datos distintos. No se carga hasta aclarar cuál es.`);continue}
+   const x=G[0],D=op(x.cn.f,x.fecha);(((D.tan||(D.tan={}))[x.fecha]||(D.tan[x.fecha]={}))[x.cn.c]||(D.tan[x.fecha][x.cn.c]={}))[x.hr]=x.o;R.n++;R.tanques.add(x.tq);rango_(x.fecha);if(M.tan.get(x.cn.f)?.get(dn(x.fecha))?.some(y=>y.c===x.cn.c&&y.h===x.hr))R.sobre++}}
+ for(const h of hojas.filter(h=>h.tipo==="temphora")){const k=h.rows[h.ini].map(tkey),ix=HORAS.map(x=>k.indexOf(x)),f=fincaHoja(h)||fDef;
+  h.rows.slice(h.ini+1).forEach((r,i)=>{const fecha=parseFecha(r[0]);if(!fecha)return;const lin=`${h.hoja||h.nombre}, ${fmtF(fecha)}`;if(!f)return R.errs.push(`${lin}: no se reconoce la finca`);
+   const V=ix.map(j=>j<0?null:num(r[j]));if(V.every(x=>x==null))return;if(V.some(x=>x!=null&&(x<0||x>30)))return R.errs.push(`${lin}: hay una temperatura imposible`);const D=op(f.id,fecha);(D.th||(D.th={}))[fecha]=V;R.nT++;rango_(fecha)})}
+ R.ops=[...ops.values()];return R}
 
 /* ===== Modelo ===== */
 /* ===== Informe diario de Piscis (canal + lote) ===== */
@@ -494,6 +588,7 @@ function compute(){
  for(const doc of S.diario.values()){const f=doc.finca;
   for(const[fecha,lots]of Object.entries(doc.mort||{})){const d=dn(fecha);if(d==null||!lots)continue;for(const[lid,e]of Object.entries(lots))if(e&&e.m!=null&&num(e.m)!=null)putMort(lid,f,d,{m:num(e.m),c:e.c||"",r:e.r||"",t:e.t||"",d,lote:lid,finca:f})}
   for(const[fecha,moms]of Object.entries(doc.amb||{})){const d=dn(fecha);const m=envRaw.get(f);if(d==null||!moms||!m)continue;const o=m.get(d)||{};for(const[mo,v]of Object.entries(moms))if(v)o[mo]=v;m.set(d,o)}}
+ const tan=leerTanques(envRaw);
  const evs=[...S.eventos.values()];
  for(const r of S.legacy){const d=dn(r.fecha),x=r.datos||{};if(d==null)continue;
   if(r.tipo==="mortalidad")putMort(r.lote,r.finca,d,{m:(num(x.muertos)||0)+(num(x.descarte)||0),c:x.causa||"",r:r.responsable||"",d,lote:r.lote,finca:r.finca,legacy:1});
@@ -502,7 +597,7 @@ function compute(){
  const env=new Map(),envF=new Map();
  const aggEnv=objs=>{const r={};for(const a of AGUA){const vals=objs.map(o=>num(o[a.k])).filter(v=>v!=null);if(!vals.length)continue;
   r[a.k]=a.agg==="max"?Math.max(...vals):a.agg==="min"?Math.min(...vals):a.agg==="sum"?vals.reduce((p,q)=>p+q,0):vals.reduce((p,q)=>p+q,0)/vals.length}
-  const evt=objs.map(o=>o.evento).filter(Boolean);if(evt.length)r.evento=evt.join("; ");return r};
+  const evt=objs.map(o=>o.evento).filter(Boolean);if(evt.length)r.evento=evt.join("; ");const h=objs.find(o=>o.tProm!=null);if(h)r.tProm=h.tProm;return r};
  for(const f of FINCAS){const out=new Map(),porF=new Map();for(const[d,moms]of envRaw.get(f.id)){out.set(d,aggEnv(Object.values(moms)));const g={};
   for(const[k,o]of Object.entries(moms)){const fu=k.includes("~")?k.split("~")[0]:"*";(g[fu]||(g[fu]=[])).push(o)}
   for(const[fu,objs]of Object.entries(g)){if(fu==="*")continue;let m=porF.get(fu);if(!m)porF.set(fu,m=new Map());m.set(d,aggEnv([...objs,...(g["*"]||[])]))}
@@ -533,11 +628,11 @@ function compute(){
  for(const r of eventos){const E=est[r.finca];if(!E)continue;const x=r.datos||{};let dg=null;
   if(r.tipo==="necropsia")dg=x.diagnostico;if(r.tipo==="laboratorio"&&norm(x.resultado)==="positivo")dg=x.agente||x.analisis||"Positivo";
   if(dg){const mo=+r.fecha.slice(5,7)-1;const m=E.diag.get(mo)||new Map();const k=canon(dg);m.set(k,(m.get(k)||0)+1);E.diag.set(mo,m)}}
- S.M={hoy,ubs,byKey,mort,env,envRaw,envDay,eventos,est,pisUlt:P_.ult,canalesHoy:P_.canalesHoy};
+ S.M={hoy,ubs,byKey,mort,env,envRaw,envDay,tan,aggEnv,eventos,est,pisUlt:P_.ult,canalesHoy:P_.canalesHoy};
  S.M.alertas=alertas(S.M);
  S.M.fincas=FINCAS.map(f=>{const us=ubs.filter(u=>u.finca===f.id&&u.activo);const al=S.M.alertas.filter(a=>a.finca===f.id||(!a.finca&&us.some(u=>u.lote.id===a.lote)));
   let mu=0,v0=0;for(const u of us){mu+=u.w7.muertos;v0+=u.w7.vivos0||0}
-  const pU=P_.ult[f.id];const regHoy=us.filter(u=>u.mort.has(hoy)||(u.piscis&&pU>=hoy-1)).length;const aguaHoy=!!envRaw.get(f.id).get(hoy);
+  const pU=P_.ult[f.id];const regHoy=us.filter(u=>u.mort.has(hoy)||(u.piscis&&pU>=hoy-1)).length;const aguaHoy=!!envRaw.get(f.id).get(hoy)||!!tan.get(f.id).get(hoy);
   const nivel=!us.length&&!al.length?"sin":al.some(a=>a.nivel==="alta")?"alta":al.some(a=>a.nivel==="media")?"media":"ok";
   return{...f,us,al,vivos:us.reduce((a,u)=>a+u.vivos,0),biomasa:us.every(u=>u.biomasa!=null)&&us.length?us.reduce((a,u)=>a+u.biomasa,0):null,m7:v0?mu/v0*100:null,mu7:mu,nivel,lotes:new Set(us.map(u=>u.lote.id)).size,regHoy,aguaHoy,pisUlt:pU}});
 }
@@ -547,11 +642,11 @@ const canon=s=>{const n=norm(s);const hit=[...DIAGS,...AGENTES].find(x=>norm(x)=
 function ventana(u,desde,hasta){let m=0,v0=null,regs=0;const i0=Math.max(0,desde-u.start),i1=Math.min(u.dias.length-1,hasta-u.start);for(let i=i0;i<=i1;i++){const x=u.dias[i];if(v0==null)v0=x.vivos;m+=x.muertos;if(x.reg)regs++}return{muertos:m,vivos0:v0,pct:v0?m/v0*100:null,regs,dias:Math.max(0,i1-i0+1)}}
 function vivosEn(u,d){const i=d-u.start;if(i<0)return u.inicial;if(i<u.dias.length)return u.dias[i].vivos;return u.vivos}
 function liberacion(M,finca,fin,ret,unidad){if(fin==null||ret==null)return null;if(unidad!=="grados-día")return{d:fin+ret,est:false};
- let acc=0,d=fin,est=false;const temps=[];for(let x=fin-30;x<=fin;x++){const e=M.envDay(finca,x);if(e&&e.tAgua!=null)temps.push(e.tAgua)}const prom=temps.length?temps.reduce((a,b)=>a+b,0)/temps.length:12;
- while(acc<ret&&d<fin+800){d++;const e=M.envDay(finca,d);let t=e&&e.tAgua!=null?e.tAgua:null;if(t==null){t=prom;est=true}acc+=Math.max(t,0.5)}return{d,est}}
-function corrUb(M,u,lag){const out=[];for(const v of AGUA){const xs=[],ys=[];for(const x of u.dias){if(!x.reg||x.pct==null)continue;const e=M.envDay(u.finca,x.d-lag,u.fuente);if(!e||e[v.k]==null)continue;xs.push(e[v.k]);ys.push(x.pct)}out.push({v,r:pearson(xs,ys),n:xs.length})}return out}
+ let acc=0,d=fin,est=false;const temps=[];for(let x=fin-30;x<=fin;x++){const e=M.envDay(finca,x);if(e&&e.tAgua!=null)temps.push(e.tProm??e.tAgua)}const prom=temps.length?temps.reduce((a,b)=>a+b,0)/temps.length:12;
+ while(acc<ret&&d<fin+800){d++;const e=M.envDay(finca,d);let t=e&&e.tAgua!=null?e.tProm??e.tAgua:null;if(t==null){t=prom;est=true}acc+=Math.max(t,0.5)}return{d,est}}
+function corrUb(M,u,lag){const out=[];for(const v of AGUA){const xs=[],ys=[];for(const x of u.dias){if(!x.reg||x.pct==null)continue;const e=envLote(M,u,x.d-lag);if(!e||e[v.k]==null)continue;xs.push(e[v.k]);ys.push(x.pct)}out.push({v,r:pearson(xs,ys),n:xs.length})}return out}
 function corrFinca(M,f,lag){const days=new Map();for(const u of M.ubs){if(u.finca!==f)continue;for(const x of u.dias){if(!x.reg)continue;const o=days.get(x.d)||{mu:0,v:0};o.mu+=x.muertos;o.v+=x.vivos;days.set(x.d,o)}}
- const out=[];for(const v of AGUA){const xs=[],ys=[];for(const[d,o]of days){if(!o.v)continue;const e=M.envDay(f,d-lag);if(!e||e[v.k]==null)continue;xs.push(e[v.k]);ys.push(o.mu/o.v*100)}out.push({v,r:pearson(xs,ys),n:xs.length})}return out}
+ const out=[];for(const v of AGUA){const xs=[],ys=[];for(const[d,o]of days){if(!o.v)continue;const e=envFinca(M,f,d-lag);if(!e||e[v.k]==null)continue;xs.push(e[v.k]);ys.push(o.mu/o.v*100)}out.push({v,r:pearson(xs,ys),n:xs.length})}return out}
 function cmpLote(M,loteId){const us=M.ubs.filter(u=>u.lote.id===loteId&&u.dias.length&&u.inicial>0);if(us.length<2)return null;
  const W=Math.min(...us.map(u=>u.dias.length));const rows=us.map(u=>{let mu=0;for(let i=0;i<W;i++)mu+=u.dias[i].muertos;return{u,mu,n:u.inicial,pct:mu/u.inicial*100}});
  const pares=[];for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){const t=ztest(rows[i].mu,rows[i].n,rows[j].mu,rows[j].n);pares.push({a:rows[i],b:rows[j],t,ratio:Math.min(rows[i].pct,rows[j].pct)>0?Math.max(rows[i].pct,rows[j].pct)/Math.min(rows[i].pct,rows[j].pct):null})}
@@ -598,6 +693,11 @@ function alertas(M){
     if(e.turbidez!=null&&e.turbidez>c.turbMax)sug.push("reducir alimento, revisar desarenador y bocatoma y observar branquias en los próximos días");
     if(!sug.length)sug.push("repetir la medición, revisar recambio de agua y observar el comportamiento de los peces");
     P(crit.length?"alta":"media",f.id,null,`${fNom(f.id)}${fuentesDe(f.id).length>1?" · "+fu.n:""}: agua fuera de rango`,`${fmtF(d)}: ${all.join(", ")}.`,sug.join("; ").replace(/^./,m=>m.toUpperCase())+". Vigilar la mortalidad de 1 a 3 días después.")}}}
+  {const T=M.tan.get(f.id);let d=null;for(let x=hoy;x>hoy-7&&d==null;x--)if(T.has(x))d=x;if(d!=null)visto=true;
+   if(d!=null&&d>hoy-4){const mal=T.get(d).map(x=>({x,F:fueraDeRango(x)})).filter(o=>o.F.length);
+    if(mal.length)P(mal.some(o=>o.F.some(z=>z.mal))?"alta":"media",f.id,null,`${fNom(f.id)}: agua fuera de rango en ${mal.length} tanque${mal.length>1?"s":""}`,`${fmtF(d)}: ${mal.slice(0,8).map(o=>nomCanal(f.id,o.x.c)+" ("+o.F.map(z=>z.a.n.toLowerCase().replace("ph","pH")+" "+fmtN(z.v,2).replace(/,?0+$/,"")).join(", ")+")").join("; ")}${mal.length>8?"…":""}.`,"Repetir la medición en esos tanques, revisar recambio de agua y observar el comportamiento de los peces. Vigilar la mortalidad de 1 a 3 días después.")}
+   let hayT=false,hayO=false;for(const[x,L]of T)if(x>hoy-14){hayT=true;if(L.some(y=>y.oxigeno!=null||y.saturacion!=null))hayO=true}for(const[x,o]of M.env.get(f.id))if(x>hoy-14&&o.oxigeno!=null)hayO=true;
+   if(hayT&&!hayO)P("info",f.id,null,`${fNom(f.id)}: se mide el agua, pero no el oxígeno`,"En los últimos 14 días hay mediciones por tanque sin oxígeno.","Incluir el oxígeno en la ronda, sobre todo a primera hora y en los tanques con más densidad.")}
   if(!visto){let last=null;for(let d=hoy;d>hoy-7;d--)if(M.envDay(f.id,d)){last=d;break}if(last==null)P("info",f.id,null,`${fNom(f.id)}: sin parámetros de agua recientes`,"No hay temperatura ni oxígeno registrados en los últimos 7 días.","Medir al menos temperatura y oxígeno cada mañana (a primera hora, cuando el oxígeno está más bajo).")}}
  for(const lid of new Set(M.ubs.filter(u=>u.activo).map(u=>u.lote.id))){const C=cmpLote(M,lid);if(!C||C.W<7)continue;const cod=S.lotes.get(lid)?.codigo;
   for(const p of C.pares){if(p.t&&p.t.p<.05&&p.ratio&&p.ratio>=c.ratioFincas){const hi=p.a.pct>p.b.pct?p.a:p.b,lo=hi===p.a?p.b:p.a;
@@ -760,6 +860,9 @@ V.diario=v=>{const M=S.M;if(!S.dia.fecha)S.dia.fecha=hoyStr();const st=S.dia;con
  const FU=fuentesDe(st.finca);if(!FU.some(x=>x.id===st.fuente))st.fuente=FU[0].id;const segFu=FU.length>1?el("div",null,el("div",{class:"small muted",style:"margin-bottom:6px",text:"Punto de medición (entrada de agua)"}),el("div",{class:"seg",role:"group","aria-label":"Punto de medición"},FU.map(x=>el("button",{"aria-pressed":st.fuente===x.id?"true":"false",onclick:()=>{st.fuente=x.id;render()}},x.n)))):el("div",{class:"small muted",text:"Punto de medición: "+FU[0].n});
  v.append(el("section",{class:"panel stack"},segF,segFu,el("div",{class:"dayctl"},el("button",{class:"btn","aria-label":"Día anterior",onclick:()=>mover(-1)},"‹"),fecha,el("button",{class:"btn","aria-label":"Día siguiente",disabled:d>=hoy,onclick:()=>mover(1)},"›"),d!==hoy?el("button",{class:"btn",onclick:()=>{st.fecha=hoyStr();render()}},"Hoy"):null),
   el("div",{class:"small muted",text:d===hoy?"Registrando el día de hoy.":`Registrando ${fmtFc(d)}${hoy-d>1?" (registro histórico)":""}.`})));
+ v.append(el("div",{class:"seg",role:"group","aria-label":"Dónde se mide",style:"margin-top:14px"},[["","Entrada de agua y clima"],["tq","Por tanque"]].map(([k,n])=>el("button",{"aria-pressed":(st.modo||"")===k?"true":"false",onclick:()=>{st.modo=k;render()}},n))));
+ if(st.modo==="tq")return aguaTanques(v);
+ {const th=M.envRaw.get(st.finca)?.get(d)?.th;if(th)v.append(gap(),el("div",{class:"banner info",text:`Temperatura de la entrada por hora: mínima ${fmtN(th.tMin,1)} °C, máxima ${fmtN(th.tAgua,1)} °C, promedio ${fmtN(th.tProm,1)} °C (${th.horas} lecturas).`}))}
  const doc=diarioDoc(st.finca,st.fecha);const exM=(doc?.mort||{})[st.fecha]||{};const exA=((doc?.amb||{})[st.fecha]||{});const K=mo=>st.fuente+"~"+mo;
  // Agua
  const draftA={};const segM=el("div",{class:"seg",role:"group","aria-label":"Momento"});const aguaBox=el("div");
@@ -947,12 +1050,13 @@ V.lotes=v=>{const M=S.M;const lotes=[...S.lotes.values()].sort((a,b)=>(a.estado=
   el("div",{class:"scroll"},el("table",null,el("thead",null,el("tr",null,["Finca","Estanque","Ingreso","Salida","Ingresaron","Muertes","Mort. acum.","Mort. 7 días","Peces"].map((h,i)=>el("th",{class:i>3?"n":null,text:h})))),
    el("tbody",null,us.map(u=>el("tr",null,el("td",null,el("b",{text:fNom(u.finca)})),el("td",{text:u.ub.unidad||"—"}),el("td",{text:fmtF(u.start)}),el("td",{text:u.sal!=null?fmtF(u.sal):"—"}),el("td",{class:"n",text:fmtN(u.inicial)}),el("td",{class:"n",text:fmtN(u.acum)}),el("td",{class:"n",text:pct(u.acumPct)}),el("td",{class:"n",text:pct(u.w7.pct)}),el("td",{class:"n",text:fmtN(u.vivos)}))))))));
  {const cc=canalCard(us);if(cc)main.append(cc)}
+ for(const c of aguaLote(M,us))main.append(c);
  const varSel=el("select",{class:"inp","aria-label":"Parámetro del agua"},el("option",{value:"",text:"Sin parámetro de agua"}),AGUA.map(x=>el("option",{value:x.k,text:x.n})));varSel.value=S.varSel||"tAgua";
  const ch=el("div"),ch2=el("div");
  const draw=()=>{S.varSel=varSel.value;const series=us.map(u=>({name:fNom(u.finca),color:FCOLOR[u.finca],gap:3,points:u.dias.filter(x=>x.pct!=null).map(x=>({x:x.d,y:x.pct,extra:x.muertos+" peces"}))}));
   const mk=[];for(const u of us)for(const r of u.evs)if(["tratamiento","necropsia","laboratorio"].includes(r.tipo)){const x=r.datos||{};mk.push({x:dn(r.tipo==="tratamiento"?(x.inicio||r.fecha):r.fecha),color:r.tipo==="tratamiento"?"var(--m-trat)":r.tipo==="necropsia"?"var(--m-nec)":"var(--m-lab)",label:`${TIPOS[r.tipo]} (${fNom(r.finca)}): ${x.producto||x.diagnostico||x.agente||x.resultado||""}`})}
   lineChart(ch,{series,markers:mk,yFmt:v=>fmtN(v,2)+" %",yLabel:"Mortalidad diaria"});
-  ch2.textContent="";if(varSel.value){const vv=AGUA.find(x=>x.k===varSel.value);const s2=us.map(u=>({name:fNom(u.finca),color:FCOLOR[u.finca],gap:3,points:u.dias.map(x=>{const e=M.envDay(u.finca,x.d,u.fuente);return e&&e[vv.k]!=null?{x:x.d,y:e[vv.k]}:null}).filter(Boolean)}));
+  ch2.textContent="";if(varSel.value){const vv=AGUA.find(x=>x.k===varSel.value);const s2=us.map(u=>({name:fNom(u.finca),color:FCOLOR[u.finca],gap:3,points:u.dias.map(x=>{const e=envLote(M,u,x.d);return e&&e[vv.k]!=null?{x:x.d,y:e[vv.k]}:null}).filter(Boolean)}));
    const c=S.cfg;const bands=vv.k==="tAgua"?[{from:c.tAguaMax,to:c.tAguaCrit,color:"var(--warn)"},{from:c.tAguaCrit,to:99,color:"var(--bad)"}]:vv.k==="oxigeno"?[{from:c.oxCrit,to:c.oxMin,color:"var(--warn)"},{from:0,to:c.oxCrit,color:"var(--bad)"}]:[];
    ch2.append(el("h3",{style:"margin:16px 0 6px;font-size:1.1rem",text:`${vv.n}${vv.u?" ("+vv.u+")":""}`}));const h=el("div");ch2.append(h);lineChart(h,{series:s2,height:170,yFmt:v=>fmtN(v,1),bands})}};
  main.append(el("section",{class:"panel"},el("div",{class:"row",style:"margin-bottom:10px"},el("h3",{text:"Mortalidad diaria y agua"}),el("span",{class:"spacer"}),varSel),ch,
@@ -1012,7 +1116,7 @@ V.comparar=v=>{const M=S.M;const ids=[...new Set(M.ubs.map(u=>u.lote.id))].filte
  if(!C){v.append(gap(),card(null,el("p",{class:"muted",text:"Falta el número de peces de ingreso o días registrados en alguna finca."})));return}
  const concl=[];for(const p of C.pares){if(!p.t)continue;const hi=p.a.pct>=p.b.pct?p.a:p.b,lo=hi===p.a?p.b:p.a;
   concl.push(p.t.p<.05?`${fNom(hi.u.finca)} tiene más mortalidad que ${fNom(lo.u.finca)} (${pct(hi.pct)} frente a ${pct(lo.pct)}) y la diferencia es estadísticamente significativa (p=${fmtN(p.t.p,3)}). Siendo el mismo lote, la causa probable está en las condiciones de ${fNom(hi.u.finca)}.`:`${fNom(p.a.u.finca)} y ${fNom(p.b.u.finca)} se comportan de forma similar (${pct(p.a.pct)} y ${pct(p.b.pct)}; p=${fmtN(p.t.p,3)}). Si ambas están altas, el origen del lote es la primera hipótesis.`)}
- const envRes=us.map(u=>{const acc={};for(const x of u.dias.slice(0,C.W)){const e=M.envDay(u.finca,x.d);if(!e)continue;for(const a of AGUA)if(e[a.k]!=null)(acc[a.k]||(acc[a.k]=[])).push(e[a.k])}return acc});
+ const envRes=us.map(u=>{const acc={};for(const x of u.dias.slice(0,C.W)){const e=envLote(M,u,x.d);if(!e)continue;for(const a of AGUA)if(e[a.k]!=null)(acc[a.k]||(acc[a.k]=[])).push(e[a.k])}return acc});
  const regsBy=t=>us.map(u=>u.evs.filter(r=>r.tipo===t).length);
  const diag=us.map(u=>{const m=new Map();for(const r of u.evs){const x=r.datos||{};const v=r.tipo==="necropsia"?x.diagnostico:r.tipo==="laboratorio"&&norm(x.resultado)==="positivo"?x.agente||x.analisis:null;if(v)m.set(norm(canon(v)),canon(v))}return[...m.values()].join(", ")||"—"});
  const causas=us.map(u=>{const m=new Map();for(const e of u.mort.values())if(e.c&&e.m)m.set(e.c,(m.get(e.c)||0)+e.m);return[...m].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([c,n])=>`${c} (${n})`).join(", ")||"—"});
@@ -1218,7 +1322,8 @@ function buildPrompt(scope,extra){const M=S.M;const[kind,id]=scope.split(":");co
  const comparaciones=[...lotIds].map(i=>{const C=cmpLote(M,i);return C&&{lote:S.lotes.get(i).codigo,diasComparados:C.W,fincas:C.rows.map(r=>({finca:fNom(r.u.finca),mortPct:r3(r.pct),muertes:r.mu,peces:r.n})),pruebas:C.pares.map(p=>({entre:fNom(p.a.u.finca)+" y "+fNom(p.b.u.finca),p:p.t&&+p.t.p.toFixed(4)}))}}).filter(Boolean);
  const fsc=kind==="finca"?[id]:kind==="lote"?[...new Set(M.ubs.filter(inScope).map(u=>u.finca))]:FINCAS.map(f=>f.id);
  const hall=M.eventos.filter(r=>fsc.includes(r.finca)&&(kind!=="lote"||r.lote===id||!r.lote)&&["evaluacion","suplementacion","necropsia","laboratorio","observacion","muestreo"].includes(r.tipo)&&M.hoy-dn(r.fecha)<=60).slice(-40).map(r=>({fecha:r.fecha,tipo:r.tipo,finca:fNom(r.finca),lote:S.lotes.get(r.lote)?.codigo||null,...Object.fromEntries(Object.entries(r.datos||{}).map(([k,v])=>[k,String(v).slice(0,240)])),notas:r.notas?.slice(0,240)||undefined}));
- const amb=fsc.map(f=>{const d=[];for(let x=M.hoy-13;x<=M.hoy;x++){const e=M.envDay(f,x);if(e)d.push({fecha:ds(x),...Object.fromEntries(Object.entries(e).map(([k,v])=>[k,typeof v==="number"?+v.toFixed(2):v]))})}return{finca:fNom(f),ultimos14dias:d}});
+ const amb=fsc.map(f=>{const d=[];for(let x=M.hoy-13;x<=M.hoy;x++){const e=M.envDay(f,x);if(e)d.push({fecha:ds(x),...Object.fromEntries(Object.entries(e).map(([k,v])=>[k,typeof v==="number"?+v.toFixed(2):v]))})}const pt=[];for(const[x,L]of M.tan.get(f)||[])if(x>M.hoy-45)for(const y of L){const u=M.ubs.find(u=>u.finca===f&&u.canales?.get(y.c)?.dias.has(x));if(kind==="lote"&&u?.lote.id!==id)continue;pt.push({fecha:ds(x),hora:y.h,tanque:nomCanal(f,y.c),lote:u?.lote.codigo||null,...Object.fromEntries(TAGUA.filter(a=>y[a.k]!=null).map(a=>[a.k,y[a.k]])),muertesTanqueEseDia:u?.canales.get(y.c)?.dias.get(x)?.mu??null})}
+  return{finca:fNom(f),ultimos14dias:d,...(pt.length?{porTanqueUlt45dias:pt.slice(-150)}:{})}});
  const est=fsc.map(f=>({finca:fNom(f),porMes:M.est[f].moy.map((o,i)=>o.ad?{mes:MESES[i],temporada:temporada(i),muertesPor1000PecesDia:+(o.mu/o.ad*1000).toFixed(3),anios:Object.keys(o.byYear)}:null).filter(Boolean)}));
  const aud=auditar(M);const mes=new Date(M.hoy*DAY).getUTCMonth();
  const data={fechaHoy:hoyStr(),mesActual:MESES[mes],temporadaActual:temporada(mes),alcance:kind==="all"?"Tres fincas":kind==="finca"?"Finca "+fNom(id):"Lote "+S.lotes.get(id)?.codigo,umbrales:S.cfg,
@@ -1256,12 +1361,12 @@ V.ajustes=v=>{const c={...S.cfg};v.append(aparienciaCard(),gap());
  v.append(gap(),tablaEditable("Densidad máxima por canal","Se aplica la primera fila que coincida: por el inicio del nombre del canal (SD, SE, X, Y, Z, Can…) y, si se indica, por el peso promedio de los peces. Las filas sin canal sirven para cualquier canal según el peso. 0 = sin límite.","dens",[{k:"p",l:"Canal empieza por"},{k:"desde",l:"Peso desde (g)",num:1},{k:"hasta",l:"Peso hasta (g)",num:1},{k:"max",l:"Máxima (kg/m³)",num:1}]),
   gap(),tablaEditable("Puntos de medición de agua","Cada finca mide el agua a la entrada de sus fuentes. Indica qué canales recibe cada punto, por el inicio del nombre del canal, separados por coma; deja vacío para «todos los demás». Así la temperatura y el oxígeno se cruzan con los lotes correctos.","fuentes",[{k:"f",l:"Finca"},{k:"n",l:"Punto de medición"},{k:"p",l:"Canales que empiezan por"}]),
   gap(),tablaEditable("Mortalidad esperada por etapa","Mortalidad diaria normal para cada etapa, según el programa de producción. La etapa se define por el peso promedio. Las alertas comparan la mortalidad real contra este valor.","etapas",[{k:"n",l:"Etapa"},{k:"hasta",l:"Hasta peso (g)",num:1},{k:"ref",l:"Mortalidad diaria esperada (%)",num:1}]));
- v.append(gap(),card("Exportar y respaldar",el("p",{class:"small muted",text:"Descarga la información en CSV (abre en Excel), con el mismo formato que acepta la carga de históricos."}),el("div",{class:"row"},el("button",{class:"btn",onclick:()=>exportar("diario")},"Mortalidad y agua"),el("button",{class:"btn",onclick:()=>exportar("eventos")},"Eventos sanitarios"),el("button",{class:"btn",onclick:()=>exportar("lotes")},"Lotes"))));
+ v.append(gap(),card("Exportar y respaldar",el("p",{class:"small muted",text:"Descarga la información en CSV (abre en Excel), con el mismo formato que acepta la carga de históricos."}),el("div",{class:"row"},el("button",{class:"btn",onclick:()=>exportar("diario")},"Mortalidad y agua"),el("button",{class:"btn",onclick:()=>exportar("tanques")},"Agua por tanque"),el("button",{class:"btn",onclick:()=>exportar("eventos")},"Eventos sanitarios"),el("button",{class:"btn",onclick:()=>exportar("lotes")},"Lotes"))));
  v.append(gap(),card("Usar como app en el celular",el("p",{class:"small",text:"Abre esta página en el navegador del celular, entra con tu usuario y usa «Agregar a la pantalla de inicio» (Chrome: menú ⋮; Safari: compartir). Queda como un ícono. Si no hay señal en la finca, los registros se guardan en el teléfono y se envían solos cuando vuelve la conexión; el aviso naranja arriba muestra cuántos faltan por enviar."})));
 };
 const HMAP={fecha:"fecha",dia:"fecha",finca:"finca",granja:"finca",lote:"lote",codigolote:"lote",estanque:"estanque",unidad:"estanque",tipo:"tipo",momento:"momento",hora:"momento",responsable:"responsable",registro:"responsable",notas:"notas",observaciones:"notas",
  muertos:"muertos",muertes:"muertos",mortalidad:"muertos",peces_muertos:"muertos",pecesmuertos:"muertos",causa:"causa",causaprobable:"causa",
- tagua:"tAgua",temperaturaagua:"tAgua",tempagua:"tAgua",temperaturadelagua:"tAgua",temperatura:"tAgua",oxigeno:"oxigeno",od:"oxigeno",oxigenodisuelto:"oxigeno",o2:"oxigeno",ph:"ph",amoniaco:"amoniaco",amonio:"amoniaco",nh3:"amoniaco",tan:"amoniaco",nitrito:"nitrito",nitritos:"nitrito",no2:"nitrito",
+ tagua:"tAgua",temperaturaagua:"tAgua",tempagua:"tAgua",temperaturadelagua:"tAgua",temperatura:"tAgua",oxigeno:"oxigeno",od:"oxigeno",oxigenodisuelto:"oxigeno",o2:"oxigeno",ph:"ph",amoniaco:"amoniaco",amonio:"amoniaco",nh3:"amoniaco",tan:"amoniaco",nitrito:"nitrito",nitritos:"nitrito",no2:"nitrito",nitrato:"nitrato",nitratos:"nitrato",no3:"nitrato",
  turbidez:"turbidez",caudal:"caudal",taire:"tAire",temperaturaaire:"tAire",tempaire:"tAire",lluvia:"lluvia",precipitacion:"lluvia",evento:"evento"};
 for(const t in CAMPOS)for(const c of CAMPOS[t]){const k=norm(c.k).replace(/[^a-z0-9]/g,"");if(!HMAP[k])HMAP[k]=c.k;const k2=norm(c.l).replace(/[^a-z0-9]/g,"");if(!HMAP[k2])HMAP[k2]=c.k}
 function parseCSV(t){t=String(t).replace(/\r\n?/g,"\n");const first=t.split("\n")[0];const sep=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?";":(first.match(/\t/g)||[]).length>(first.match(/,/g)||[]).length?"\t":",";const rows=[];let row=[],f="",q=false;
@@ -1272,27 +1377,30 @@ function parseFecha(v){if(v instanceof Date&&!isNaN(v))return v.getFullYear()+"-
  m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);if(m){const y=m[3].length===2?"20"+m[3]:m[3];return`${y}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`}return null}
 let xlsxP=null;function loadXLSX(){if(window.XLSX)return Promise.resolve(window.XLSX);return xlsxP||(xlsxP=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";s.onload=()=>res(window.XLSX);s.onerror=()=>{xlsxP=null;rej(new Error("xlsx"))};document.head.append(s)}))}
 function importBox(){const out=el("div",{class:"small",style:"margin-top:10px"});const file=el("input",{type:"file",accept:".csv,.xlsx,.xls,.txt",multiple:true,class:"inp"});const ta=el("textarea",{class:"inp",style:"width:100%;min-height:90px",placeholder:"O pega aquí filas copiadas de Excel (con encabezado)"});
- const mostrar=hojas=>{out.textContent="";const pis=planPiscis(hojas.filter(h=>h.tipo==="diario"));const otros=hojas.filter(h=>h.tipo==="otro");const gen=otros.length?planImport(otros[0].rows):null;const cardex=hojas.filter(h=>h.tipo==="cardex");
+ const mostrar=hojas=>{out.textContent="";const pis=planPiscis(hojas.filter(h=>h.tipo==="diario"));const otros=hojas.filter(h=>h.tipo==="otro");const gen=otros.length?planImport(otros[0].rows):null;const cardex=hojas.filter(h=>h.tipo==="cardex"),ag=planAgua(hojas.filter(h=>["tanques","temphora"].includes(h.tipo)));
   if(pis.filas)out.append(el("p",null,el("b",null,`Informe diario de Piscis: ${fmtN(pis.filas)} filas de ${pis.dias} día(s), del ${pis.desde} al ${pis.hasta}, con ${pis.canales} canales y ${pis.lotes} lotes.`),pis.nuevos?` Lotes nuevos que se crearán: ${pis.listaNuevos.slice(0,12).join(", ")}${pis.nuevos>12?"…":""}.`:"",pis.sobre?` ${pis.sobre} día(s) ya cargados se actualizarán, sin duplicarse.`:"",Object.keys(pis.cerradas).length?` No se cargan ${Object.entries(pis.cerradas).map(([n,k])=>`${fmtN(k)} filas de ${n}`).join(" y ")} (fincas cerradas).`:""));
   if(cardex.length)out.append(el("p",{class:"muted",text:`${cardex.map(h=>h.nombre).join(", ")}: informe por canal o por lote. No se carga, porque el informe diario ya trae esa información con canal y lote.`}));
+  if(ag.n||ag.nT){out.append(el("p",null,el("b",null,`Agua por tanque: ${ag.n} mediciones de ${ag.tanques.size} tanques${ag.nT?` y ${ag.nT} días de temperatura por hora`:""}, del ${fmtF(ag.desde)} al ${fmtF(ag.hasta)}.`),ag.sobre?` ${ag.sobre} ya estaban cargadas y se actualizarán, sin duplicarse.`:"",hojas.some(h=>h.tipo==="resumen")?` No se cargan ${hojas.filter(h=>h.tipo==="resumen").map(h=>h.hoja).join(", ")}: son cálculos o inventario, y eso ya viene de Piscis.`:""));
+   if(ag.avisos.length)out.append(el("details",{open:true},el("summary",{text:`${ag.avisos.length} para confirmar (sí se cargan)`}),el("ul",null,ag.avisos.map(e=>el("li",{text:e})))))}
   if(gen)out.append(el("p",null,el("b",null,`Otros datos: ${gen.nMort} de mortalidad, ${gen.nAmb} de agua y ${gen.eventos.length} eventos.`)));
-  const errs=[...pis.errs,...(gen?gen.errs:[])];
-  if(errs.length)out.append(el("details",{open:errs.length<=10},el("summary",{text:`${errs.length} filas con problemas no se cargarán`}),el("ul",null,errs.slice(0,80).map(e=>el("li",{text:e})))));
-  const ops=[...pis.ops,...(gen?[...gen.ops,...gen.eventos.map(d=>({kind:"set",path:"eventos/"+uid("e"),data:d}))]:[])];
-  if(!ops.length){if(!pis.filas&&!gen&&!cardex.length)out.append(el("p",{text:"No reconocí el formato. Verifica que la primera fila tenga los encabezados."}));return}
+  const errs=[...pis.errs,...ag.errs,...(gen?gen.errs:[])];
+  if(errs.length)out.append(el("details",{open:errs.length<=10},el("summary",{text:errs.length===1?"1 problema: eso no se cargará":`${errs.length} filas con problemas no se cargarán`}),el("ul",null,errs.slice(0,80).map(e=>el("li",{text:e})))));
+  const ops=[...pis.ops,...ag.ops,...(gen?[...gen.ops,...gen.eventos.map(d=>({kind:"set",path:"eventos/"+uid("e"),data:d}))]:[])];
+  if(!ops.length){if(!pis.filas&&!gen&&!cardex.length&&!errs.length)out.append(el("p",{text:"No reconocí el formato. Verifica que la primera fila tenga los encabezados."}));return}
   if(!S.canWrite)return;
   const b=el("button",{class:"btn pri",style:"margin-top:8px",onclick:async()=>{b.disabled=true;let hechos=0,fallas=0;
    for(const op of ops){let ok=false;for(let i=0;i<3&&!ok;i++){try{await withTimeout(execOp(op),60000);ok=true}catch(e){if(["not_granted","invalid_argument"].includes(e?.code))break;await new Promise(r=>setTimeout(r,1500))}}ok?hechos++:fallas++;b.textContent=`Cargando… ${hechos+fallas} de ${ops.length}`}
    b.textContent=fallas?`Cargado con ${fallas} errores`:"Cargado";toast(fallas?`Se cargaron ${hechos} de ${ops.length} bloques. Revisa la conexión y vuelve a cargar el archivo: no se duplicará.`:"Información cargada.",6000);try{S.db.refresh&&S.db.refresh()}catch{}}},"Cargar ahora");out.append(b)};
  const leer=async()=>{out.textContent="Leyendo…";try{const hojas=[];
-   for(const f of file.files){if(/\.xlsx?$/i.test(f.name)){const X=await loadXLSX();const wb=X.read(await f.arrayBuffer(),{type:"array",cellDates:true});for(const n of wb.SheetNames){const rows=X.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:"",raw:true}).filter(r=>r.some(x=>String(x).trim()!==""));if(rows.length>=2)hojas.push({nombre:f.name+" › "+n,rows})}}
+   for(const f of file.files){if(/\.xlsx?$/i.test(f.name)){const X=await loadXLSX();const wb=X.read(await f.arrayBuffer(),{type:"array",cellDates:true});for(const n of wb.SheetNames){const rows=X.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:"",raw:true}).filter(r=>r.some(x=>String(x).trim()!==""));if(rows.length>=2)hojas.push({nombre:f.name+" › "+n,hoja:n,arch:f.name,rows,nf:X.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:"",raw:true,blankrows:true}).map((r,i)=>r.some(x=>String(x).trim()!=="")?i:-1).filter(i=>i>=0)})}}
     else{const rows=parseCSV(await f.text());if(rows.length>=2)hojas.push({nombre:f.name,rows})}}
    if(!file.files.length&&ta.value.trim()){const rows=parseCSV(ta.value.trim());if(rows.length>=2)hojas.push({nombre:"Datos pegados",rows})}
    if(!hojas.length){out.textContent="No se encontraron filas con encabezado.";return}
-   for(const h of hojas)h.tipo=esPiscisDiario(h.rows[0])?"diario":esPiscisCardex(h.rows[0])?"cardex":"otro";
+   for(const h of hojas)h.tipo=esPiscisDiario(h.rows[0])?"diario":esPiscisCardex(h.rows[0])?"cardex":(()=>{const a=hojaAgua(h);if(!a)return"otro";h.ini=a.ini;return a.tipo})();
+   for(const h of hojas)if(h.tipo==="otro"&&h.arch&&hojas.some(x=>x.arch===h.arch&&["tanques","temphora"].includes(x.tipo)))h.tipo="resumen";
    mostrar(hojas)}catch(e){console.error(e);out.textContent="No se pudo leer el archivo. Si es Excel, prueba guardarlo como CSV."}};
  file.addEventListener("change",leer);
- return el("div",null,el("p",{class:"small muted",text:"Sube el informe diario de Piscis en Excel o CSV: uno o varios archivos a la vez, o un libro con varias hojas. La app reconoce el formato, crea los lotes y canales nuevos y no duplica días ya cargados. También acepta agua y eventos con las plantillas. Antes de guardar se muestra un resumen."}),
+ return el("div",null,el("p",{class:"small muted",text:"Sube el informe diario de Piscis en Excel o CSV: uno o varios archivos a la vez, o un libro con varias hojas. La app reconoce el formato, crea los lotes y canales nuevos y no duplica días ya cargados. También acepta agua y eventos con las plantillas, y el Excel de parámetros por tanque con la temperatura por hora. Antes de guardar se muestra un resumen."}),
   el("div",{class:"row"},el("button",{class:"btn",onclick:()=>plantilla("diario")},"Plantilla de agua"),el("button",{class:"btn",onclick:()=>plantilla("eventos")},"Plantilla de eventos")),
   el("div",{class:"stack",style:"margin-top:12px"},file,ta,el("button",{class:"btn",onclick:leer},"Revisar")),out)}
 function planPiscis(hojas){const R={filas:0,errs:[],ops:[],cerradas:{},dias:0,canales:0,lotes:0,nuevos:0,listaNuevos:[],sobre:0,desde:"",hasta:""};if(!hojas.length)return R;
@@ -1367,13 +1475,14 @@ function planImport(rows){const head=rows[0].map(h=>HMAP[norm(h).replace(/[^a-z0
 async function bajar(nombre,lineas){try{const b=new Blob(["\ufeff"+lineas.join("\r\n")],{type:"text/csv;charset=utf-8"});const a=el("a",{href:URL.createObjectURL(b),download:nombre,style:"display:none"});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000)}catch{toast("No se pudo descargar")}}
 const q=s=>{s=s==null?"":String(s);return/[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
 const nq=v=>v==null||v===""?"":String(v).replace(".",",");
-function plantilla(t){if(t==="diario")bajar("plantilla-diaria.csv",["fecha;finca;lote;estanque;muertos;causa;momento;tAgua;oxigeno;ph;amoniaco;nitrito;turbidez;caudal;tAire;lluvia;evento;responsable","05/11/2026;San Miguel;L-2026-041;4;3;Sin causa aparente;mañana;13,5;7,8;7,2;;;;;;;;Juan","05/11/2026;Abriaquí;;;;;mañana;12,1;8,2;7,0;;;;;;5;Creciente leve;Ana"]);
+function plantilla(t){if(t==="diario")bajar("plantilla-diaria.csv",["fecha;finca;lote;estanque;muertos;causa;momento;tAgua;oxigeno;ph;amoniaco;nitrito;nitrato;turbidez;caudal;tAire;lluvia;evento;responsable","05/11/2026;San Miguel;L-2026-041;4;3;Sin causa aparente;mañana;13,5;7,8;7,2;;;;;;;;;Juan","05/11/2026;Abriaquí;;;;;mañana;12,1;8,2;7,0;;;;;;;5;Creciente leve;Ana"]);
  else bajar("plantilla-eventos.csv",["fecha;tipo;finca;lote;producto;principio;dosis;via;inicio;fin;retiro;retiroUnidad;prescribe;diagnostico;resultado;agente;peso;n;texto;notas;responsable","01/11/2026;tratamiento;San Miguel;L-2026-041;Producto X;Florfenicol;10 mg/kg;Alimento medicado;01/11/2026;10/11/2026;150;grados-día;MV Pérez;;;;;;;;Juan","03/11/2026;necropsia;San Miguel;L-2026-041;;;;;;;;;;Flavobacteriosis (columnaris);;;;5;;Branquias pálidas;Juan"])}
 function exportar(t){const M=S.M;
  if(t==="lotes")return bajar(`lotes-${hoyStr()}.csv`,["codigo;especie;etapa;origen;eclosion;estado;finca;estanque;ingreso;peces_ingreso;salida;muertes;mortalidad_pct;peces_actuales"].concat(M.ubs.map(u=>[u.lote.codigo,u.lote.especie,u.lote.etapa,u.lote.origen,u.lote.fechaNacimiento,u.lote.estado,fNom(u.finca),u.ub.unidad,ds(u.start),u.inicial,u.sal!=null?ds(u.sal):"",u.acum,nq(u.acumPct&&+u.acumPct.toFixed(3)),u.vivos].map(q).join(";"))));
+ if(t==="tanques"){const L=[["fecha","hora","finca","tanque",...TAGUA.map(a=>a.k),"responsable","nota"].join(";")];for(const f of FINCAS)for(const[d,X]of[...M.tan.get(f.id)].sort((a,b)=>a[0]-b[0]))for(const x of X)L.push([ds(d),x.h,f.nombre,nomCanal(f.id,x.c),...TAGUA.map(a=>nq(x[a.k])),x.r,x.nota].map(q).join(";"));return bajar(`agua-por-tanque-${hoyStr()}.csv`,L)}
  if(t==="eventos"){const keys=[...new Set(Object.values(CAMPOS).flat().map(c=>c.k))];return bajar(`eventos-${hoyStr()}.csv`,[["fecha","tipo","finca","lote","responsable","notas",...keys].join(";")].concat(M.eventos.map(r=>[r.fecha,r.tipo,fNom(r.finca),S.lotes.get(r.lote)?.codigo||"",r.responsable,r.notas,...keys.map(k=>typeof r.datos?.[k]==="number"?nq(r.datos[k]):r.datos?.[k])].map(q).join(";"))))}
  const L=["fecha;finca;lote;estanque;muertos;causa;momento;"+AGUA.map(a=>a.k).join(";")+";evento;responsable"];
- for(const[k,m]of M.mort){const[lid,f]=k.split("|");const l=S.lotes.get(lid);const u=M.byKey.get(k);for(const[d,e]of[...m].sort((a,b)=>a[0]-b[0]))L.push([ds(d),fNom(f),l?.codigo||lid,u?.ub.unidad||"",e.m,e.c,"","","","","","","","","","","",e.r].map(q).join(";"))}
+ for(const[k,m]of M.mort){const[lid,f]=k.split("|");const l=S.lotes.get(lid);const u=M.byKey.get(k);for(const[d,e]of[...m].sort((a,b)=>a[0]-b[0]))L.push([ds(d),fNom(f),l?.codigo||lid,u?.ub.unidad||"",e.m,e.c,"",...AGUA.map(()=>""),"",e.r].map(q).join(";"))}
  for(const f of FINCAS)for(const[d,moms]of[...M.envRaw.get(f.id)].sort((a,b)=>a[0]-b[0]))for(const[mo,o]of Object.entries(moms))L.push([ds(d),f.nombre,"","","","",(mo.includes("~")?(fuentesDe(f.id).find(x=>x.id===mo.split("~")[0])?.n||"")+" · ":"")+(MOMENTOS[mo.split("~").pop()]||""),...AGUA.map(a=>nq(o[a.k])),o.evento,o.r].map(q).join(";"));
  bajar(`mortalidad-y-agua-${hoyStr()}.csv`,L)}
 
@@ -1709,7 +1818,7 @@ V.tablero=v=>{if(!S.mods.tablero){v.append(card("Sin acceso",el("p",{text:"El Da
   kpi("Días para cotizar",c.dOC==null?"—":fmtN(c.dOC,1),"Del pedido al soporte del precio · 90 días"),
   kpi("Días pago → llegada",c.dRec==null?"—":fmtN(c.dRec,1),"Promedio últimos 90 días"),
   kpi("Por pagar",TB.millones(c.pagoPend),c.vencidos.length?`${c.vencidos.length} vencido${c.vencidos.length>1?"s":""}`:"Nada vencido")));
- {const sw=tbSemana(),pres=(S.C.cfg.get("presupuestos")||{})[sw]?.valor,Ls=[...S.C.pag.values()].filter(l=>l.sem===sw).flatMap(l=>l.lineas||[]),prog=Ls.reduce((a,x)=>a+(+x.valor||0),0),pag=Ls.reduce((a,x)=>a+(+x.pago?.valor||0),0),dif=Ls.filter(x=>x.estado==="diferencia").length;
+ {const sw=tbSemana(),pres=(S.C.cfg.get("presupuestos")||{})[sw]?.valor,Ls=[...S.C.pag.values()].filter(l=>l.sem===sw).flatMap(l=>l.lineas||[]).filter(x=>x.estado!=="rechazado"),prog=Ls.reduce((a,x)=>a+(+x.valor||0),0),pag=Ls.reduce((a,x)=>a+(+x.pago?.valor||0),0),dif=Ls.filter(x=>x.estado==="diferencia").length;
   {const r=EVP.recot(S.C.art),e=EVP.evalu(S.C.prov,S.C.ord,S.C.cfg);v.append(el("h3",{class:"tb-sub"},"Proveedores y precios"),el("div",{class:"tb-kpis"},
    kpi("Recotización (primera ronda)",`${fmtN(r.ok)} de ${fmtN(r.tot)}`,`artículos con cotización de otro proveedor · vence ${fmtF(EVP.fin)}`),kpi("Recotizaciones vencidas",fmtN(r.venc),r.venc?"Revisar con Compras":"Ninguna"),
    kpi("Evaluaciones por hacer",fmtN(e.venc),"proveedores activos según criticidad"),kpi("Activos sin criticidad",fmtN(e.sincl),"Compras debe clasificarlos (F-C-05)")))}
@@ -1748,6 +1857,8 @@ const PC={act:o=>(o.items||[]).filter(i=>!i.anulado),tot:o=>PC.act(o).reduce((s,
  pago(o){const nits=[...new Set(PC.act(o).map(i=>i.prov).filter(Boolean))];if(!nits.length)return"";const p=o.pagos||{};
   if(nits.every(n=>p[n]?.estado==="pagado"))return"ok";if(nits.some(n=>p[n]?.estado==="credito"))return"credito";return nits.some(n=>p[n]?.estado==="pagado")?"parcial":"pend"},
  lista(ords){const me=String(S.me.email||"").toLowerCase(),rol=S.mods.compras,admin=rol==="admin",gest=admin||rol==="compras",L=[];
+  /* Compras: solo lo que falta por cotizar y lo que aprueba como jefe (igual que compras.html) */
+  if(rol==="compras")return ords.filter(([,o])=>{const e=PC.estado(o);return e==="aprobado"||e==="en-cotizacion"||(e==="por-aprobar"&&o.jefe===me)||(e==="compra-parcial"&&PC.act(o).some(i=>!["pagado","credito"].includes(i.prov?(o.pagos||{})[i.prov]?.estado:"")&&!(i.prov&&+i.precio>0)))}).map(([id])=>id);
   for(const[id,o]of ords){const e=PC.estado(o);
    if(e==="por-aprobar"&&o.jefe===me)L.push(id);
    if(admin&&e==="por-aprobar-gerencia")L.push(id);
