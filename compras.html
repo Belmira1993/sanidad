@@ -1482,7 +1482,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   <datalist id="provs-l">${G?[...provs()].map(([n,d])=>`<option value="${esc(d.nombre)} · ${n}">`).join(""):""}</datalist><datalist id="arts-l2">${G?[...arts()].filter(([,d])=>!d.unido).map(([k,d])=>`<option value="${esc(d.nombre)} · ${k}">`).join(""):""}</datalist>
   <details class="mas" id="o-hist"><summary>Historial de cambios</summary><div class="muted small">Cargando…</div></details>`,
   `${puedeAnular?'<button class="btn danger izq" id="o-anular">Anular</button>':""}${puedeDevolver&&e!=="por-aprobar"?'<button class="btn" id="o-dev">Devolver</button>':""}${puedeDividir?'<button class="btn" id="o-div" title="Comprar primero lo urgente y pasar el resto a otro pedido">Dejar para después</button>':""}${pv.length&&(G||S.verCuentas)?'<button type="button" class="btn" id="o-pag" title="Ir a Pago por proveedor">Pagos</button>':""}<button type="button" class="btn" id="o-pdf" title="Descargar el pedido en PDF">PDF</button><button type="button" class="btn" id="o-xls" title="Descargar el pedido en Excel">Excel</button><a class="btn" href="${wa(`Pedido ${id} (${ccNom(o.cc)}): ${EST[e][0]}. ${({"por-aprobar":"Pendiente de tu aprobación.","por-aprobar-gerencia":"Pendiente de aprobación de Gerencia.","comprado":"Ya está comprado (pagado); confirma cuando llegue.","despachado":"Va en camino; confirma cuando llegue.","devuelto":"Falta información: "+(o.dev?.motivo||"")+". Corrígelo y reenvíalo."})[e]||""} Ábrelo aquí: ${enlace(id)}`)}" target="_blank" rel="noopener">WhatsApp</a><button class="btn" data-cerrar>Cerrar</button>${G&&(!["anulado","rechazado","por-aprobar","devuelto"].includes(e)||(e==="devuelto"&&o.dev?.rol==="gerencia"))?'<button class="btn pri" id="o-ok">Guardar</button>':""}`);
- dlg.classList.add("ancho");dlg.addEventListener("close",()=>dlg.classList.remove("ancho"),{once:true});
+ dlg._ord={id,j:JSON.stringify(o0)};dlg.classList.add("ancho");dlg.addEventListener("close",()=>dlg.classList.remove("ancho"),{once:true});
  /* Guardado seguro: si otra persona cambió la orden mientras estaba abierta, no se pisa su cambio. */
  const guardar=async(cambiar,msg)=>{const fresca=await DB.fresco(COL.ord,id);if(fresca&&JSON.stringify(fresca)!==JSON.stringify(o0)){toast("Otra persona cambió este pedido mientras lo tenías abierto. Se recargó: revisa y vuelve a guardar.",6000);dlgOrden(id);return}
   const n=JSON.parse(JSON.stringify(fresca||o0));if(await cambiar(n)===false)return;await DB.set(COL.ord,id,n);toast(msg);dlg.close();render()};
@@ -2182,8 +2182,8 @@ function enlazar(){document.querySelectorAll("[data-vertodos]").forEach(b=>b.add
 function repintar(sel){const el=$(sel),pos=el.selectionStart;render();const n=$(sel);n.focus();try{n.setSelectionRange(pos,pos)}catch{}}
 
 /* ---------- Diálogo genérico ---------- */
-const dlg=$("#dlg");
-function abrir(titulo,cuerpo,pie){dlg.innerHTML=`<div class="dlg-h"><h3>${titulo}</h3><button class="x" aria-label="Cerrar" data-cerrar>×</button></div><div class="dlg-b">${cuerpo}</div>${pie?`<div class="dlg-f">${pie}</div>`:""}`;
+const dlg=$("#dlg");for(const t of["input","change"])dlg.addEventListener(t,()=>{if(dlg._ord)dlg._ord.toc=true});
+function abrir(titulo,cuerpo,pie){dlg._ord=null;dlg.innerHTML=`<div class="dlg-h"><h3>${titulo}</h3><button class="x" aria-label="Cerrar" data-cerrar>×</button></div><div class="dlg-b">${cuerpo}</div>${pie?`<div class="dlg-f">${pie}</div>`:""}`;
  dlg.querySelectorAll("[data-cerrar]").forEach(b=>b.onclick=()=>dlg.close());if(!dlg.open)dlg.showModal()}
 async function guardando(btn,fn){const t=btn.textContent;btn.disabled=true;btn.textContent="Guardando…";try{await fn()}catch(e){toast(e.message||"No se pudo guardar.",5000);const m=/^Artículo (\d+):/.exec(e.message||""),x=m&&document.querySelector(`dialog[open] [data-oi="${+m[1]-1}"]`);if(x){x.hidden=false;x.classList.remove("cerr");x.scrollIntoView({block:"center"})}}finally{btn.disabled=false;btn.textContent=t}}
 
@@ -2607,9 +2607,15 @@ async function init(){$("#bell").onclick=verPendientes;
   const mb=document.querySelector(".modbtn");if(mb)mb.addEventListener("click",e=>{if(!matchMedia("(max-width:760px)").matches)return;e.preventDefault();BelAyuda.menu(mb,[{t:"Cambiar de módulo",f:()=>{location.href=mb.href}},{t:"Reportar un problema",f:()=>BelAyuda.reportar()},...(esAdm?[{t:"Ver reportes de problemas",f:()=>BelAyuda.verReportes()}]:[])])})}
  DB=makeDb(sb);
  try{const{data:eq}=await sb.rpc("equipo");for(const x of eq||[])S.equipo.set(x.email.toLowerCase(),{...x,email:x.email.toLowerCase(),jefe:(x.jefe||"").toLowerCase()})}catch{}
- for(const c of [COL.ord,COL.prov,COL.art,COL.cfg,...(S.verCuentas?[COL.cta]:[]),...(S.gestion?[COL.eva]:[]),...(S.gestion||S.pagos?[COL.pag]:[])])DB.on(c,()=>{if(!dlg.open)render();abrirPendiente()});
+ for(const c of [COL.ord,COL.prov,COL.art,COL.cfg,...(S.verCuentas?[COL.cta]:[]),...(S.gestion?[COL.eva]:[]),...(S.gestion||S.pagos?[COL.pag]:[])])DB.on(c,()=>{if(!dlg.open)render();else alDia();abrirPendiente()});
  ir();abrirPendiente()}
-function abrirPendiente(){if(S.abrir&&DB&&DB.listo(COL.ord)&&DB.listo(COL.art)&&DB.listo(COL.prov)){const id=S.abrir;S.abrir=null;if(ords().has(id))dlgOrden(id);else toast(`No encontré el pedido ${id} o no tienes acceso a él.`,5000)}}
+/* El pedido que se abre desde un aviso o enlace se trae primero de la base: la copia del celular puede no tener el último cambio (22 dic) */
+async function abrirPendiente(){if(!(S.abrir&&DB&&DB.listo(COL.ord)&&DB.listo(COL.art)&&DB.listo(COL.prov)))return;const id=S.abrir;S.abrir=null;toast(`Abriendo ${id}…`,1500);
+ try{await withTimeout(DB.fresco(COL.ord,id),6000)}catch(e){}
+ if(document.querySelector("dialog[open]"))return;if(ords().has(id))dlgOrden(id);else toast(`No encontré el pedido ${id} o no tienes acceso a él.`,5000)}
+/* Si llega un cambio del pedido que está abierto y no se ha escrito nada, se vuelve a pintar (por ejemplo, para que salga «Aprobar») */
+function alDia(){setTimeout(()=>{const a=dlg._ord;if(!dlg.open||!a||a.toc||document.querySelectorAll("dialog[open]").length>1||dlg.querySelector("button:disabled")||$("#div-p")?.innerHTML)return;
+ const n=ords().get(a.id);if(!n||JSON.stringify(n)===a.j)return;const y=dlg.scrollTop;dlgOrden(a.id);dlg.scrollTop=y;toast("El pedido se actualizó con el último cambio.")},0)}
 init();
 })();
 </script>
