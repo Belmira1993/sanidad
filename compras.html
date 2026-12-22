@@ -317,7 +317,7 @@ nav.mob{grid-template-columns:repeat(4,1fr)}
 .revi b{flex:none}
 .av-ban{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#EEF5F7;border:1px solid #CFE3E8;border-radius:12px;padding:12px 14px;margin:0 0 14px}.av-ban>div{flex:1 1 240px;display:flex;flex-direction:column;gap:2px}.av-ban span{font-size:.85rem;color:#4A5A63}
 .bandeja{margin-bottom:14px}.bandeja h3{color:var(--brand);margin-bottom:6px;display:flex;align-items:center;gap:8px}
-.bandeja.vacia{padding:12px 18px}
+.bandeja.vacia{padding:12px 18px}.bandeja.otros{padding:10px 18px}.bandeja.otros summary{cursor:pointer;font-weight:600;color:var(--ink-2)}.otros-l{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .pend-it{display:grid;grid-template-columns:90px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:9px 4px;cursor:pointer;color:var(--ink);font:inherit}
 .pend-it:first-of-type{border-top:0}.pend-it:hover{background:var(--surface-2)}
 @media (max-width:760px){.pend-it{grid-template-columns:80px 1fr}.pend-it .muted{grid-column:2}}
@@ -360,6 +360,9 @@ dialog.dlg.chico{width:min(460px,94vw);height:auto;max-height:90vh}
 .pgl-c{padding-top:2px}.pgl-c input{width:20px;height:20px}.pgl-t{display:flex;flex-direction:column;gap:3px;min-width:0}.pgl-t .sub{font-size:.84rem;color:var(--ink-2)}.pgl-v{margin:0}
 .mini{display:inline-flex;gap:4px;align-items:center;margin-left:10px;font-size:.8rem;white-space:nowrap}
 .pg-acc{margin-top:12px}.oi.cerr>.oi-c{display:none}.oi .oi-h:has(.oi-tg){cursor:pointer}.oi-tg{margin-left:auto;padding-left:8px;color:var(--brand);font-weight:700;align-self:flex-start}.oi-tg::before{content:"▾"}.oi.cerr .oi-tg::before{content:"▸"}.oi-tools{gap:8px;flex-wrap:wrap;margin:6px 0}.oi-tools .inp{flex:1;min-width:180px}.sub.que{color:var(--ink,inherit)}.ord-l{color:var(--brand);font-weight:600;text-decoration:underline}.lote-tot{color:var(--brand)}.pg-sum{flex-wrap:wrap}.lote summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}.lote{margin-bottom:12px}
+.gp-v{font-size:1.02rem}.gp-d>summary{cursor:pointer;color:var(--brand);font-weight:600;font-size:.88rem;padding:6px 0;width:max-content;max-width:100%}.gp-d .lin{padding:10px 0 10px 12px}.comp{border-left:3px solid var(--line);padding:4px 0 4px 10px;display:flex;flex-direction:column;gap:5px;font-size:.92rem}
+.rp-l{margin:12px 0}.rp-o{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:8px 0;border-top:1px solid var(--line)}.rp-o:first-child{border-top:0}.rp-o .sub,.rp-o label.f{grid-column:1/-1;font-size:.84rem;color:var(--ink-2)}.rp-o input[type=checkbox],.rp-b input,.cb-c>input{width:18px;height:18px;vertical-align:-3px}.rp-b{display:block;margin:12px 0 6px;font-size:.92rem}
+.cb-b{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:12px}.cb-b span{display:block}.cb-g{margin-top:14px}.cb-g>summary{cursor:pointer;font-weight:600;padding:6px 0}.cb-c{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line);align-items:start}.cb-c .lin-t{flex:none}.cb-v{white-space:nowrap;font-variant-numeric:tabular-nums}.cb-a{font-size:.84rem;color:var(--ink-2);display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cb-a select{min-height:36px;padding:4px 8px;font-size:.88rem;max-width:100%}
 .lin{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}.lin-t{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 380px}.lin-t .sub{font-size:.84rem;color:var(--ink-2)}
 .lin-h{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.lin-a{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}.seg2.col{flex-direction:column;gap:8px;margin:10px 0}
 table.tb{width:100%;border-collapse:collapse;font-size:.88rem}table.tb th,table.tb td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}table.tb .inp.num{width:90px}
@@ -408,7 +411,7 @@ const soloDig=s=>String(s??"").replace(/\D/g,"");
 const fmtN=n=>new Intl.NumberFormat("es-CO").format(n);
 document.addEventListener("close",e=>{const t=toast.el;if(t&&e.target.contains(t)){const top=[...document.querySelectorAll("dialog[open]")].pop()||document.body;top.appendChild(t)}},true);
 function toast(m,ms=3400){const t=toast.el||(toast.el=$("#toast")),top=[...document.querySelectorAll("dialog[open]")].pop()||document.body;if(t.parentNode!==top)top.appendChild(t);t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",ms)}
-const S={equipo:new Map(),me:null,rol:"",gestion:false,verCuentas:false,pagos:false,sb:null,pg:{sel:new Map(),opt:new Map(),cr:new Map(),tab:"prog",lote:null,q:""},vista:"inicio",q:{prov:"",art:""},filtro:{prov:"",art:""},lim:{prov:100,art:100}};
+const S={equipo:new Map(),me:null,rol:"",gestion:false,verCuentas:false,pagos:false,sb:null,pg:{sel:new Map(),opt:new Map(),cr:new Map(),tab:"prog",lote:null,q:"",ab:new Set()},vista:"inicio",q:{prov:"",art:""},filtro:{prov:"",art:""},lim:{prov:100,art:100}};
 const COL={prov:"compras_proveedores",cta:"compras_cuentas",art:"compras_articulos",cfg:"compras_config",ord:"compras_ordenes",eva:"compras_evaluaciones",pag:"compras_pagos",his:"compras_historico"};
 const TIPOS={J:"Jurídica",N:"Natural"};
 const UNIDADES=["unidad","kg","g","bulto","litro","galón","garrafa","caneca","caja","paquete","rollo","metro","par","juego","servicio"];
@@ -526,8 +529,8 @@ function campana(){const b=$("#bell");if(!b||!DB||!DB.listo(COL.ord))return;cons
  if(S.verPend){S.verPend=false;verPendientes()}}
 const pendItem=([id,t])=>{const o=ords().get(id),l=!o&&DB.listo(COL.pag)&&lotes().get(id),esp=id==="RECOT"||id==="EVAL";return`<button class="pend-it" ${o?`data-ord="${id}"`:`data-plote="${id}"`}><b>${esp?(id==="RECOT"?"Recotizar":"Proveedores"):id}</b><span>${esc(t)}</span><span class="muted small">${o?esc(quien(o))+" · "+esc(ccNom(o.cc)):l?"Pagos · "+fecha(l.fecha):esp?"Evaluación de proveedores":""}</span></button>`};
 const abrirPend=id=>{if(id==="RECOT"||id==="EVAL"){S.ev=S.ev||{};S.ev.tab=id==="RECOT"?"recot":"eval";if(location.hash==="#evaluacion")render();else location.hash="evaluacion";return}if(ords().has(id))dlgOrden(id);else{S.pg.lote=id;S.pg.tab="lotes";if(location.hash==="#pagos")render();else location.hash="pagos"}};
-function verPendientes(){const P=pendientes().mios;if(!P.length){toast("No tienes pendientes.");return}if(P.length===1){abrirPend(P[0][0]);return}
- const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>Tus pendientes (${P.length})</h3></div><div class="dlg-b pend-lista">${P.map(pendItem).join("")}</div><div class="dlg-f"><button class="btn" id="pl-c">Cerrar</button></div>`;
+function verPendientes(ev,Q,tit){const P=Q||pendientes().mios;if(!P.length){toast("No tienes pendientes.");return}if(P.length===1){abrirPend(P[0][0]);return}
+ const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>${esc(tit||"Tus pendientes")} (${P.length})</h3></div><div class="dlg-b pend-lista">${P.map(pendItem).join("")}</div><div class="dlg-f"><button class="btn" id="pl-c">Cerrar</button></div>`;
  $("#pl-c").onclick=()=>d.close();d.querySelectorAll("[data-ord],[data-plote]").forEach(x=>x.onclick=()=>{d.close();abrirPend(x.dataset.ord||x.dataset.plote)});d.showModal()}
 function vInicio(){const np=provs().size,na=[...arts().values()].filter(d=>!d.unido).length,nc=centros().filter(c=>c.activo!==false).length;
  return`<div class="stack">
@@ -683,24 +686,30 @@ function pendientes(){const me=ME(),L=[],C=[];
   if(o.sol===me&&["comprado","compra-parcial","despachado"].includes(e))L.push([id,"Confirmar que llegó"]);
   if(o.sol===me&&e==="rechazado"&&!o.visto)L.push([id,"Fue rechazado: revisa el motivo"]);
   if(o.sol===me&&e==="devuelto")L.push([id,o.dev.rol==="gerencia"?"Gerencia devolvió tu pedido; Compras lo ajusta: "+String(o.dev.motivo||"").slice(0,50):"Te lo devolvieron: "+String(o.dev.motivo||"").slice(0,70)])}
- if(DB.listo(COL.pag))for(const[lid,l]of lotes()){const Ls=l.lineas||[];const prog=Ls.filter(x=>x.estado==="programado").length;
+ if(DB.listo(COL.pag))for(const[lid,l]of lotes()){const Ls=l.lineas||[];const prog=new Set(Ls.filter(x=>x.estado==="programado").map(x=>x.nit)).size;
   if(prog&&S.pagos)L.push([lid,`Registrar ${prog} pago${prog>1?"s":""} del lote`]);
   if(Ls.some(x=>x.estado==="diferencia"&&x.dif?.estado!=="por-aprobar")&&(S.pagos||S.gestion))(S.pagos&&!S.gestion?L:C).push([lid,"Conciliar diferencia de pago"]);
   if(S.rol==="admin"&&Ls.some(x=>x.dif?.estado==="por-aprobar"))L.push([lid,"Aprobar conciliación de pago"]);
-  const av=Ls.filter(x=>x.pago&&!x.avisado).length;if(av&&S.gestion)C.push([lid,`Avisar ${av} pago${av>1?"s":""} al proveedor`])}
+  const av=new Set(Ls.map((x,k)=>x.pago&&!x.avisado?x.soporte?.path||k:null).filter(x=>x!=null)).size;if(av&&S.gestion)C.push([lid,`Avisar ${av} pago${av>1?"s":""} al proveedor`]);
+  if(S.gestion)for(const x of Ls)if(sinReprogramar(lid,x))C.push([lid,`El banco rechazó el pago de ${x.ord} a ${nomProv(x.nit).slice(0,40)}: prográmalo otra vez`])}
  if(S.rol==="compras"&&DB.listo(COL.art)&&DB.listo(COL.prov)&&DB.listo(COL.cfg)){const RC=recotizar(),pr=RC.filter(r=>r.pend),venc=pr.some(r=>r.vencido);
   if(pr.length&&(venc||new Date().getDay()===1))C.push(["RECOT",`Recotizar ${pr.length} artículo${pr.length>1?"s":""} con otro proveedor`]);
   const AM=actividad();let ne=0,nc=0;for(const[n,p]of provs()){const e=estadoEval(n,p,AM);if(e.k==="vencida")ne++;if(e.k==="sinclas")nc++}
   if(ne)C.push(["EVAL",`Evaluar ${ne} proveedor${ne>1?"es":""}`]);if(nc&&new Date().getDay()===1)C.push(["EVAL",`Clasificar ${nc} proveedor${nc>1?"es":""} activo${nc>1?"s":""} (criticidad)`])}
  const ord=X=>X.sort((a,b)=>(a[0]==="RECOT"||a[0]==="EVAL"?1:0)-(b[0]==="RECOT"||b[0]==="EVAL"?1:0)||b[0].localeCompare(a[0]));
  /* Gerencia ve aparte el trabajo de Compras (Laura); a Compras se le suma a su lista */
- if(S.rol==="admin")return{mios:ord(L),compras:ord(C)};return{mios:ord(L.concat(C)),compras:[]}}
+ if(S.rol==="admin")return{mios:ord(L),compras:ord(C)};
+ /* Compras (pedido de Laura, 22 dic): solo lo que falta por cotizar y lo que ella aprueba como jefe. Lo demás va aparte, agrupado por tipo: ya está en los filtros, en Pagos y en Evaluación */
+ if(S.rol==="compras"){const T=ord(L.concat(C)),m=x=>/^(Cotizar|Terminar cotización|Aprobar el pedido)/.test(x[1]);return{mios:T.filter(m),compras:[],otros:T.filter(x=>!m(x))}}
+ return{mios:ord(L.concat(C)),compras:[]}}
+const TIPOP=[[/^Registrar soporte|^Soporte del/,"Falta el soporte del precio"],[/^Registrar factura/,"Falta registrar la factura"],[/^Verificar la factura/,"Verificar la factura con el PDF"],[/novedad/,"Llegó con novedad"],[/^Gerencia/,"Devueltos por Gerencia"],[/^Te lo dev|rechazado: rev/,"Tus pedidos devueltos o rechazados"],[/^Confirmar que/,"Confirmar que llegó"],[/^El banco/,"Pagos rechazados por el banco"],[/diferencia/,"Diferencias de pago"],[/^Avisar/,"Avisar pagos al proveedor"],[/^Ajustar la OC/,"Ajustar la OC en World Office"],[/^Recotizar|^Evaluar|^Clasificar/,"Proveedores y precios por revisar"]];
+function otrosPend(O){const M=new Map();for(const x of O||[]){const t=(TIPOP.find(([re])=>re.test(x[1]))||[0,"Otros"])[1];if(!M.has(t))M.set(t,[]);M.get(t).push(x)}return M}
 const FILTROS=[["","Todas"],["abiertas","Abiertas"],["devuelto","Devueltos"],["por-aprobar","Por aprobar"],["por-cotizar","Por cotizar"],["por-pagar-f","Por pagar"],["en-camino","Comprado / en camino"],["con-novedad","Con novedad"],["sin-factura","Sin factura"],["pago-pend","Pago pendiente"],["cerrado","Cerradas"],["anulado","Anuladas o rechazadas"]];
 function pasaFiltro(o,f){const e=estado(o);switch(f){case"":return true;case"abiertas":return!["cerrado","anulado","rechazado"].includes(e);case"por-aprobar":return e==="por-aprobar"||e==="por-aprobar-gerencia";
  case"por-cotizar":return e==="aprobado"||e==="en-cotizacion"||e==="cotizado";case"por-pagar-f":return e==="soportado"||e==="por-pagar";case"en-camino":return e==="comprado"||e==="compra-parcial"||e==="despachado";case"sin-factura":return!["anulado","rechazado","por-aprobar"].includes(e)&&factura(o)!=="ok"&&EST[e][2]>=5;
  case"pago-pend":return EST[e][2]>=5&&e!=="anulado"&&["pend","parcial"].includes(pago(o));case"anulado":return e==="anulado"||e==="rechazado";default:return e===f}}
 function vPedidos(){const w=cargando(COL.ord,COL.art,COL.cfg,COL.prov);if(w)return w;
- const f=S.fo||(S.fo={q:"",est:"abiertas",cc:"",prov:""}),PP=pendientes(),P=PP.mios,PC=PP.compras;
+ const f=S.fo||(S.fo={q:"",est:"abiertas",cc:"",prov:""}),PP=pendientes(),P=PP.mios,PC=PP.compras,OT=otrosPend(PP.otros),nOT=(PP.otros||[]).length;
  let rows=[...ords()].filter(([id,o])=>pasaFiltro(o,f.est)&&(!f.cc||o.cc===f.cc)&&(!f.prov||activos(o).some(i=>i.prov===f.prov))&&
   (!f.q||coincide(id+" "+(o.de?.ord||"")+" "+(o.partes||[]).map(p=>p.ord).join(" ")+" "+quien(o)+" "+ccNom(o.cc)+" "+(o.nota||"")+" "+activos(o).map(i=>artNom(i)+" "+(i.oc||"")+" "+(i.fac||"")+" "+(provs().get(i.prov)?.nombre||"")).join(" "),f.q)));
  rows.sort((a,b)=>b[0].localeCompare(a[0]));const total=rows.length;rows=rows.slice(0,S.lim.ord||100);
@@ -710,7 +719,8 @@ function vPedidos(){const w=cargando(COL.ord,COL.art,COL.cfg,COL.prov);if(w)retu
  const R=rows.map(fila);
  return`<div class="row hrow"><h2 style="color:var(--brand)">Pedidos</h2><span class="spacer"></span>${S.gestion?'<button class="btn" data-acc="agrupar" title="Pedir junto al proveedor el mismo artículo de varios pedidos">Agrupar compra</button>':""}${S.rol==="lector"?"":`<button class="btn pri" data-acc="nuevo-ped">Nuevo pedido</button>`}</div>
  <div id="av-ban"></div>
- ${P.length?`<div class="panel bandeja"><h3>Mis pendientes <span class="chip warn">${P.length}</span></h3>${P.slice(0,12).map(pendItem).join("")}${P.length>12?`<p class="muted small">y ${P.length-12} más en la lista.</p>`:""}</div>`:`<div class="panel bandeja vacia"><span class="muted">No tienes pendientes. 👍</span></div>`}
+ ${P.length?`<div class="panel bandeja"><h3>${S.rol==="compras"?"Por cotizar":"Mis pendientes"} <span class="chip warn">${P.length}</span></h3>${P.slice(0,12).map(pendItem).join("")}${P.length>12?`<button class="btn sm" data-vertodos style="margin-top:8px">Ver los ${P.length} pendientes</button>`:""}</div>`:`<div class="panel bandeja vacia"><span class="muted">${S.rol==="compras"?"No tienes pedidos por cotizar. 👍":"No tienes pendientes. 👍"}</span></div>`}
+ ${nOT?`<details class="panel bandeja otros"${S.verOT?" open":""}><summary>Otros pendientes <span class="chip">${nOT}</span></summary><div class="otros-l">${[...OT].map(([t,x])=>`<button class="btn sm" data-otro="${esc(t)}">${esc(t)} <b>${x.length}</b></button>`).join("")}</div></details>`:""}
  ${PC.length?`<div class="panel bandeja eq"><button class="eq-t" data-acc="ver-pc" aria-expanded="${!!S.verPC}"><span><b>Compras (Laura) tiene ${fmtN(PC.length)} pendiente${PC.length>1?"s":""}</b>${(n=>n?` · <span style="color:var(--bad)">${n} novedad${n>1?"es":""} sin resolver</span>`:"")(PC.filter(x=>x[1]==="Resolver la novedad").length)}</span><span class="muted small">${S.verPC?"Ocultar":"Ver"}</span></button>
   ${S.verPC?PC.slice(0,40).map(pendItem).join("")+(PC.length>40?`<p class="muted small">y ${PC.length-40} más en la lista.</p>`:""):""}</div>`:""}
  <div class="filtros">${FILTROS.map(([k,t])=>`<button class="fbtn${f.est===k?" on":""}" data-fest="${k}">${t} <b>${cnt(k)}</b></button>`).join("")}</div>
@@ -1780,6 +1790,8 @@ function semana(d0){const d=new Date(d0+"T12:00:00Z"),day=(d.getUTCDay()+6)%7;d.
  const w=1+Math.round(((d-w1)/864e5-3+((w1.getUTCDay()+6)%7))/7);const lun=new Date(d0+"T12:00:00Z");lun.setUTCDate(lun.getUTCDate()-day);const dom=new Date(lun);dom.setUTCDate(dom.getUTCDate()+6);
  return{k:`${y}-W${String(w).padStart(2,"0")}`,n:w,desde:lun.toISOString().slice(0,10),hasta:dom.toISOString().slice(0,10)}}
 const lotes=()=>DB.docs(COL.pag);
+/* Pago rechazado por el banco que todavía no se ha vuelto a enviar en otro lote */
+const sinReprogramar=(lid,x)=>x.estado==="rechazado"&&![...lotes()].some(([i,l])=>i!==lid&&l.fecha>=x.rechazo?.fecha&&(l.lineas||[]).some(y=>y.ord===x.ord&&y.nit===x.nit&&y.estado!=="rechazado"));
 /* Lo pagado y lo programado por pedido y proveedor, sumando todos los lotes */
 function estadoPagos(){const M=new Map();if(!DB.listo(COL.pag))return M;
  for(const[lid,l]of lotes())(l.lineas||[]).forEach((x,k)=>{const key=x.ord+"|"+x.nit;const e=M.get(key)||M.set(key,{pagado:0,prog:0,neto:null,ajuste:null,lineas:[]}).get(key);
@@ -1811,12 +1823,12 @@ function coincidePago(x,q){const t=norm(q).split(" ").filter(Boolean);if(!t.leng
 function nomProv(nit){return String(provs().get(nit)?.nombre||nit)}
 /* Cantidad en pesos escrita a mano (con $ y puntos de miles): se queda solo con los dígitos */
 const pesosDe=s=>Math.round(+String(s).replace(/[^\d]/g,"")||0);
-const ESTP={programado:["Por pagar","info"],pagado:["Pagado","ok"],diferencia:["Con diferencia","bad"]};
+const ESTP={programado:["Por pagar","info"],pagado:["Pagado","ok"],diferencia:["Con diferencia","bad"],rechazado:["Rechazado por el banco","bad"]};
 function vPagos(){const w=cargando(COL.ord,COL.prov,COL.art,COL.cfg,COL.pag,...(S.verCuentas?[COL.cta]:[]));if(w)return w;limpiarSoportes();
  const pg=S.pg,sm=semana(hoy()),pres=(DB.docs(COL.cfg).get("presupuestos")||{})[sm.k],tab=S.gestion?pg.tab:"lotes";
  const tabs=S.gestion?`<div class="tabs"><button class="tab${tab==="prog"?" on":""}" data-pgtab="prog">Programar pagos</button><button class="tab${tab==="lotes"?" on":""}" data-pgtab="lotes">Lotes enviados</button></div>`:"";
  let h=`<div class="row hrow"><h2 style="color:var(--brand)">Pagos</h2><span class="spacer"></span>${S.gestion?'<button class="btn sm" data-pgret>Tabla de retenciones</button>':""}</div>${tabs}`;
- if(tab==="prog"){const L=listosPago();for(const k of [...pg.sel.keys()])if(!L.some(x=>x.key===k))pg.sel.delete(k);const sel=[...pg.sel].reduce((a,[k,b])=>a+b-Math.min(+pg.cr.get(k)?.v||0,b),0),LSem=[...lotes()].filter(([,l])=>l.sem===sm.k).sort((a,b)=>a[0].localeCompare(b[0])),env=LSem.reduce((a,[,l])=>a+totTransf(l),0),queda=pres?pres.valor-env-sel:null;
+ if(tab==="prog"){const L=listosPago(),EPv=estadoPagos();for(const k of [...pg.sel.keys()])if(!L.some(x=>x.key===k))pg.sel.delete(k);const sel=[...pg.sel].reduce((a,[k,b])=>a+b-Math.min(+pg.cr.get(k)?.v||0,b),0),LSem=[...lotes()].filter(([,l])=>l.sem===sm.k).sort((a,b)=>a[0].localeCompare(b[0])),env=LSem.reduce((a,[,l])=>a+totTransf(l),0),queda=pres?pres.valor-env-sel:null;
   const Lv=pg.q.trim()?L.filter(x=>coincidePago(x,pg.q)):L,ocu=[...pg.sel.keys()].filter(k=>!Lv.some(x=>x.key===k)).length;
   h+=`<div class="panel pg-bar"><div><span class="muted small">Semana ${sm.n} · ${fecha(sm.desde)} al ${fecha(sm.hasta)}</span>
    ${S.rol==="admin"?`<label class="pg-pres">Presupuesto de la semana <input class="inp" id="pg-pres" type="text" inputmode="numeric" value="${pres?peso(pres.valor):""}" placeholder="$"> <button class="btn sm pri" data-pgpres>Guardar</button></label>`:`<b>Presupuesto: ${pres?peso(pres.valor):"<span class='warn-t'>Gerencia aún no lo ha definido</span>"}</b>`}</div>
@@ -1830,6 +1842,7 @@ function vPagos(){const w=cargando(COL.ord,COL.prov,COL.art,COL.cfg,COL.pag,...(
      <div class="pgl-t"><b>${esc(p.nombre)}</b>${(q=>q?`<span class="sub que">Compró: ${q}</span>`:"")(queCompro(x.id,x.nit))}<span class="sub">${ordLink(x.id)} · ${x.fac.length?x.fac.map(esc).join(", "):"factura pendiente (se registra después)"} · ${x.fp?.t==="credito"?esc(fpTxt(x.fp)):"contado (anticipo)"} · ${x.dias===1?"1 día":x.dias+" días"} desde el soporte del precio${x.vence?` · <span class="${x.venc<0?"bad-t":""}">${x.venc<0?"vencida hace "+(-x.venc)+" días":"vence "+fecha(x.vence)}</span>`:""}${x.fp?.t==="credito"&&!x.vence?' · <span class="warn-t">sin fecha de factura: léela en PDF para calcular el vencimiento</span>':""}${c?` · ${esc(c.banco||"")} ${esc(c.numero)}`:' · <span class="warn-t">sin cuenta registrada</span>'}</span>
       <span class="sub">Factura ${peso(x.lq.total)} · retención ${peso(x.lq.rf)}${x.lq.riva?" · reteIVA "+peso(x.lq.riva):""}${x.lq.rica?" · reteICA "+peso(x.lq.rica):""}${x.pagado?" · abonado "+peso(x.pagado):""} · <b>saldo ${peso(x.saldo)}</b>
        <label class="mini"><input type="checkbox" data-pgopt="${x.key}" data-k="riva"${op.riva?" checked":""}> ReteIVA</label><label class="mini"><input type="checkbox" data-pgopt="${x.key}" data-k="rica"${op.rica?" checked":""}> ReteICA</label></span>
+      ${(z=>z?`<span class="sub bad-t">El banco rechazó el pago del ${fecha(z.x.rechazo?.pago?.fecha)}: ${esc(z.x.rechazo?.motivo||"")}. Revisa la cuenta antes de enviarlo otra vez.</span>`:"")((EPv.get(x.key)?.lineas||[]).filter(y=>sinReprogramar(y.lid,y.x)).pop())}
       ${x.lq.avisos.length?`<span class="sub warn-t">${x.lq.avisos.map(esc).join(" · ")}</span>`:""}</div>
      <label class="f pgl-v">A pagar<input class="inp" type="text" inputmode="numeric" data-pgval="${x.key}" value="${peso(v??x.saldo)}"${v==null?" disabled":""}></label>
      ${v!=null?(cr=>`<div class="pgl-cr"><label class="f">Saldo a favor por cruzar<input class="inp" type="text" inputmode="numeric" data-pgcr="${x.key}" value="${cr.v?peso(cr.v):""}" placeholder="$ (opcional)"></label>
@@ -1837,7 +1850,8 @@ function vPagos(){const w=cargando(COL.ord,COL.prov,COL.art,COL.cfg,COL.pag,...(
       ${+cr.v>0?`<span class="sub">Contabilidad aprueba el cruce al registrar el pago. Por transferir: <b>${peso(Math.max(0,v-Math.min(+cr.v,v)))}</b>. El pendiente sigue en «Programar pagos» para otra semana.</span>`:""}</div>`)(pg.cr.get(x.key)||{}):""}</div>`}).join(""):(L.length?`<p class="muted">Ninguna línea coincide con «${esc(pg.q.trim())}».</p>`:'<p class="muted">No hay compras listas para pago (necesitan OC o cotización y factura registrada).</p>')}</div>
    <div class="row pg-acc"><button class="btn" data-pgxls${pg.sel.size?"":" disabled"}>Exportar a Excel</button><span class="spacer"></span><button class="btn pri" data-pgenv${pg.sel.size?"":" disabled"}>Enviar a Contabilidad (${pg.sel.size} · ${peso(sel)})</button></div>`;
   return h}
- const LS=[...lotes()].sort((a,b)=>b[0].localeCompare(a[0]));
+ const LS=[...lotes()].sort((a,b)=>b[0].localeCompare(a[0],"es",{numeric:true}));
+ if(puedePagar()&&LS.some(([,l])=>(l.lineas||[]).some(x=>x.estado==="programado")))h+=`<div class="panel cb-b"><div><b>¿Ya pagaste en el banco?</b><span class="muted small">Sube el PDF con todos los comprobantes y la app los reparte por proveedor y OC.</span></div><button class="btn pri" data-lcomp>Subir comprobantes del banco</button></div>`;
  h+=LS.length?LS.map(([lid,l])=>loteHTML(lid,l)).join(""):'<div class="panel"><p class="muted">Aún no hay lotes de pago enviados.</p></div>';
  return h}
 /* Qué se compró a un proveedor en un pedido (para Pagos): "Artículo (cant u) · …" */
@@ -1846,29 +1860,77 @@ const queCompro=(id,nit,max=3)=>{const o=ords().get(id);if(!o)return"";const L=a
 const queComproTxt=(id,nit)=>{const o=ords().get(id);return o?activos(o).filter(i=>i.prov===nit).map(i=>`${artNom(i)} (${fmtN(i.cant)} ${i.u||""})`.replace(" )",")")).join(" · "):""};
 const ordLink=id=>`<a href="#" class="ord-l" data-vord="${esc(id)}">${esc(id)}</a>`;
 /* Lo que se transfiere en un lote (sin el saldo a favor que se cruza) */
-const totTransf=l=>(l.lineas||[]).reduce((a,x)=>a+(+x.valor||0)-Math.min(+x.cruce?.valor||0,+x.valor||0),0);
-function loteHTML(lid,l){const tot=(l.lineas||[]).reduce((a,x)=>a+(+x.valor||0),0),tt=totTransf(l),pag=(l.lineas||[]).filter(x=>x.pago).length,abierto=S.pg.lote===lid||!(l.lineas||[]).every(x=>x.pago&&(x.estado!=="diferencia")&&x.avisado);
- return`<details class="panel lote" data-lote-d="${lid}"${abierto?" open":""}><summary><b>${esc(lid)}</b><b class="lote-tot">Total ${peso(tot)}</b>${tt!==tot?`<span class="small">Por transferir <b>${peso(tt)}</b></span>`:""}<span class="muted small">${fecha(l.fecha)} · ${esc(persona(l.por))} · ${(l.lineas||[]).length} pagos · ${pag} de ${(l.lineas||[]).length} pagados</span></summary>
- <div class="row" style="margin:8px 0"><button class="btn sm" data-lxls="${lid}">Exportar a Excel</button></div>
- ${(l.lineas||[]).map((x,k)=>{const p=provs().get(x.nit)||{nombre:x.nit},c=ctas().get(x.nit),es=ESTP[x.estado]||["",""],sp=x.soporte;
-  const acc=[];
-  if(x.estado==="programado"&&(S.pagos||S.rol==="admin"))acc.push(`<button class="btn sm pri" data-lpag="${lid}|${k}">Registrar pago</button>`);
-  if(x.estado==="diferencia"&&x.dif?.estado!=="por-aprobar"&&(S.pagos||S.gestion))acc.push(`<button class="btn sm danger" data-ldif="${lid}|${k}">Conciliar diferencia</button>`);
-  if(x.dif?.estado==="por-aprobar"&&S.rol==="admin")acc.push(`<button class="btn sm pri" data-ldap="${lid}|${k}|1">Aprobar conciliación</button><button class="btn sm" data-ldap="${lid}|${k}|0">No aprobar</button>`);
-  if(x.pago&&!x.avisado&&S.gestion)acc.push(sp&&!sp.borrado?`<button class="btn sm pri" data-lenv="${lid}|${k}">Enviar comprobante al proveedor</button>`:`<button class="btn sm" data-lavi="${lid}|${k}">Marcar proveedor avisado</button>`);
-  return`<div class="lin"><div class="lin-t"><div class="lin-h"><b>${esc(p.nombre)}</b> <span class="chip ${es[1]}">${es[0]}</span>${x.dif?.estado==="por-aprobar"?' <span class="chip warn">Conciliación por aprobar</span>':x.dif?.estado==="conciliada"?' <span class="chip ok">Conciliada</span>':""}${x.avisado?' <span class="chip ok">Proveedor avisado</span>':""}</div>
-   <span class="sub">NIT ${esc(x.nit)}${c?` · ${esc(c.banco||"")} ${esc(c.tipoCuenta||"")} ${esc(c.numero)}`:""} · ${ordLink(x.ord)} · factura ${(x.fac||[]).map(esc).join(", ")}</span>
+const totTransf=l=>(l.lineas||[]).filter(x=>x.estado!=="rechazado").reduce((a,x)=>a+(+x.valor||0)-Math.min(+x.cruce?.valor||0,+x.valor||0),0);
+/* ---------- Lotes por proveedor (22 dic): el lote guarda una línea por pedido, pero Contabilidad ve y paga una sola vez a cada proveedor.
+   Un comprobante cubre varias líneas: todas guardan el mismo soporte.path. x.pago.banco = "pendiente" | "ok" cuando el banco destino aún no responde. ---------- */
+const transfDe=x=>Math.round((+x.valor||0)-Math.min(+x.cruce?.valor||0,+x.valor||0));
+const puedePagar=()=>S.pagos||S.rol==="admin";
+const porOrd=(a,b)=>String(a.x.ord).localeCompare(String(b.x.ord),"es",{numeric:true});
+function gruposLote(l){const M=new Map();(l.lineas||[]).forEach((x,k)=>{if(!M.has(x.nit))M.set(x.nit,[]);M.get(x.nit).push({x,k})});
+ return[...M].map(([nit,L])=>({nit,L:L.sort(porOrd)})).sort((a,b)=>nomProv(a.nit).localeCompare(nomProv(b.nit),"es",{sensitivity:"base"}))}
+/* Todas las líneas que cubre un comprobante, en cualquier lote. Sin comprobante (solo saldo a favor), la línea sola */
+function cubre(lid,k){const x=lotes().get(lid)?.lineas?.[k],p=x?.soporte?.path,R=[];if(!x)return R;if(!p)return[{lid,k,x}];
+ for(const[i,l]of lotes())(l.lineas||[]).forEach((y,j)=>{if(y.soporte?.path===p)R.push({lid:i,k:j,x:y})});return R.sort(porOrd)}
+const pagadoTransf=x=>x.pago?(x.pago.transf??x.pago.valor)||0:0;
+/* Reparte lo transferido entre las líneas, de la más antigua a la más nueva. Lo que sobra queda en la última; la que no alcanza a recibir nada sigue por pagar */
+function repartir(L,transf,cr){let r=Math.round(transf);const R=L.map((o,i)=>{const c=Math.round(cr?cr[i]||0:0),e=Math.max(0,Math.round(o.x.valor)-c),t=Math.min(r,e);r-=t;return{...o,cruce:c,transf:t,v:t+c}});
+ if(r>0&&R.length){const u=R[R.length-1];u.transf+=r;u.v+=r}
+ return R.filter(o=>o.v>0)}
+/* Escribe el pago en la línea del lote (misma forma de siempre: pago, soporte, estado, dif) */
+function ponerPago(y,o,f,sop,banco){if(!y||y.pago||y.estado!=="programado")throw{message:`El pago de ${y?.ord||"un pedido"} ya fue registrado o cambió. Vuelve a abrir la ventana.`};
+ y.pago={valor:o.v,fecha:f,por:ME(),en:new Date().toISOString(),...(y.cruce?{transf:o.transf,cruce:o.cruce}:{})};
+ if(sop&&o.transf>0){y.soporte={...sop};if(banco==="pendiente")y.pago.banco="pendiente"}
+ if(o.v!==Math.round(y.valor)){y.estado="diferencia";y.dif={estado:"abierta",prog:y.valor,pagado:o.v}}else y.estado="pagado"}
+/* Cambia varias líneas de uno o más lotes: un solo guardado por lote */
+async function enLotes(R,fn){const M=new Map();for(const r of R){if(!M.has(r.lid))M.set(r.lid,[]);M.get(r.lid).push(r)}
+ for(const[lid,Q]of M)if(!await guardarLote(lid,n=>{for(const r of Q)fn(n.lineas[r.k],r)}))throw{message:"Otra persona cambió el lote "+lid+". Se recargó: revisa y repite."}}
+async function subirSoporte(lid,k,file){const path=`${lid}/${k}-${Date.now()}${Math.random().toString(36).slice(2,6)}.${file.type==="application/pdf"?"pdf":"jpg"}`;
+ const{error}=await S.sb.storage.from("pagos").upload(path,file,{contentType:file.type,upsert:false});if(error)throw{message:"No se pudo subir el comprobante: "+error.message};return path}
+const borrarSoportes=P=>P.length?S.sb.storage.from("pagos").remove(P).catch(e=>console.warn(e)):null;
+
+function loteHTML(lid,l){const Ls=l.lineas||[],tot=Ls.reduce((a,x)=>a+(+x.valor||0),0),tt=totTransf(l),G=gruposLote(l),
+  pag=G.filter(g=>g.L.every(o=>o.x.pago)).length,pb=new Set(Ls.filter(x=>x.pago?.banco==="pendiente").map(x=>x.soporte?.path)).size,
+  abierto=S.pg.lote===lid||!Ls.every(x=>x.estado==="rechazado"||x.pago&&x.estado!=="diferencia"&&x.avisado);
+ return`<details class="panel lote" data-lote-d="${lid}"${abierto?" open":""}><summary><b>${esc(lid)}</b><b class="lote-tot">Total ${peso(tot)}</b>${tt!==tot?`<span class="small">Por transferir <b>${peso(tt)}</b></span>`:""}<span class="muted small">${fecha(l.fecha)} · ${esc(persona(l.por))} · ${G.length} proveedor${G.length===1?"":"es"} (${Ls.length} OC) · ${pag} de ${G.length} pagados${pb?` · <span class="warn-t">${pb} pendiente${pb>1?"s":""} del banco</span>`:""}</span></summary>
+ <div class="row" style="margin:8px 0"><button class="btn sm" data-lxls="${lid}">Exportar a Excel</button>${pb&&puedePagar()?`<button class="btn sm" data-lbtod="${lid}">El banco confirmó ${pb===1?"el pendiente":"los "+pb+" pendientes"}</button>`:""}</div>
+ ${G.map(g=>grupoHTML(lid,g)).join("")}</details>`}
+function grupoHTML(lid,{nit,L}){const p=provs().get(nit)||{nombre:nit},c=ctas().get(nit),por=L.filter(o=>o.x.estado==="programado"),tr=por.reduce((s,o)=>s+transfDe(o.x),0),cr=por.reduce((s,o)=>s+(+o.x.cruce?.valor||0),0);
+ const PG=new Map();for(const o of L)if(o.x.pago){const q=o.x.soporte?.path||"k"+o.k;if(!PG.has(q))PG.set(q,[]);PG.get(q).push(o)}
+ const dif=L.some(o=>o.x.estado==="diferencia"),rec=L.some(o=>o.x.estado==="rechazado"),todo=!por.length&&!dif&&L.some(o=>o.x.pago);
+ const key=lid+"|"+nit,ab=S.pg.ab.has(key)||dif;
+ const chips=(por.length?`<span class="chip info">Por pagar</span>`:"")+(todo?' <span class="chip ok">Pagado</span>':"")+(dif?' <span class="chip bad">Con diferencia</span>':"")+(rec?' <span class="chip bad">Rechazado por el banco</span>':"");
+ return`<div class="lin gp"><div class="lin-t"><div class="lin-h"><b>${esc(p.nombre)}</b> ${chips}</div>
+   <span class="sub">NIT ${esc(nit)}${c?` · ${esc(c.banco||"")} ${esc(c.tipoCuenta||"")} ${esc(c.numero)}`:S.verCuentas?' · <span class="warn-t">sin cuenta registrada</span>':""}</span>
+   ${por.length?`<span class="gp-v">Por transferir <b>${peso(tr)}</b>${por.length>1?` <span class="muted small">en un solo pago · ${por.length} OC</span>`:""}</span>`:""}
+   ${cr?`<span class="sub warn-t">Ya descuenta un saldo a favor de <b>${peso(cr)}</b> que propone Compras. Contabilidad lo aprueba al registrar el pago.</span>`:""}
+   ${[...PG.values()].map(Q=>compHTML(lid,Q)).join("")}
+   <details class="gp-d" data-gp="${esc(key)}"${ab?" open":""}><summary>Ver ${L.length===1?"la OC":"las "+L.length+" OC"}</summary>${L.map(o=>lineaHTML(lid,o)).join("")}</details></div>
+   ${por.length&&puedePagar()?`<div class="lin-a"><button class="btn sm pri" data-lpag="${lid}|${esc(nit)}">Registrar pago</button></div>`:""}</div>`}
+/* Un comprobante y lo que cubre */
+function compHTML(lid,Q){const{x,k}=Q[0],T=cubre(lid,k),sp=x.soporte,v=T.reduce((s,o)=>s+pagadoTransf(o.x),0),cr=T.reduce((s,o)=>s+(+o.x.pago?.cruce||0),0),ref=`${lid}|${k}`,av=T.every(o=>o.x.avisado),bp=x.pago?.banco==="pendiente",acc=[];
+ if(sp&&!sp.borrado)acc.push(`<button class="btn sm" data-ldes="${ref}">Descargar comprobante</button>`);
+ if(!av&&S.gestion)acc.push(sp&&!sp.borrado?`<button class="btn sm pri" data-lenv="${ref}">Enviar al proveedor</button>`:`<button class="btn sm" data-lavi="${ref}">Marcar proveedor avisado</button>`);
+ if(sp&&puedePagar()){if(bp)acc.push(`<button class="btn sm" data-lbok="${ref}">El banco lo confirmó</button>`);acc.push(`<button class="btn sm danger" data-lbno="${ref}">El banco lo rechazó</button>`)}
+ return`<div class="comp"><span>${v?`Transferido <b>${peso(v)}</b>`:"Sin transferencia"}${cr?` · saldo a favor aplicado <b>${peso(cr)}</b>`:""} · ${fecha(x.pago.fecha)} · ${esc(persona(x.pago.por))}${bp?' <span class="chip warn">Pendiente del banco</span>':x.pago?.banco==="ok"?' <span class="chip ok">Confirmado por el banco</span>':""}${av?' <span class="chip ok">Proveedor avisado</span>':""}</span>
+  <span class="sub">${sp?"Cubre":"Pedido"} ${T.map(o=>ordLink(o.x.ord)+(o.lid!==lid?` <span class="muted">(${esc(o.lid)})</span>`:"")).join(", ")}${sp?(sp.borrado?" · comprobante eliminado (más de 30 días)":` · <a href="#" data-lsop="${ref}">ver comprobante</a>`):""}${x.avisado?` · avisado por ${esc(persona(x.avisado.por))} el ${fecha(x.avisado.fecha)} (${esc(x.avisado.medio)})`:""}</span>
+  ${acc.length?`<div class="lin-a">${acc.join("")}</div>`:""}</div>`}
+/* Detalle por OC, dentro de «Ver las OC» */
+function lineaHTML(lid,{x,k}){const es=ESTP[x.estado]||["",""],acc=[],queda=Math.round((+x.saldo||0)-(+x.valor||0));
+ if(x.estado==="diferencia"&&x.dif?.estado!=="por-aprobar"&&(S.pagos||S.gestion))acc.push(`<button class="btn sm danger" data-ldif="${lid}|${k}">Conciliar diferencia</button>`);
+ if(x.dif?.estado==="por-aprobar"&&S.rol==="admin")acc.push(`<button class="btn sm pri" data-ldap="${lid}|${k}|1">Aprobar conciliación</button><button class="btn sm" data-ldap="${lid}|${k}|0">No aprobar</button>`);
+ return`<div class="lin"><div class="lin-t"><div class="lin-h">${ordLink(x.ord)} <b>${peso(x.valor)}</b> <span class="chip ${es[1]}">${es[0]}</span>${queda>0?` <span class="chip warn">Abono · quedan ${peso(queda)}</span>`:""}${x.dif?.estado==="por-aprobar"?' <span class="chip warn">Conciliación por aprobar</span>':x.dif?.estado==="conciliada"?' <span class="chip ok">Conciliada</span>':""}</div>
    ${(q=>q?`<span class="sub que">Compró: ${q}</span>`:"")(queCompro(x.ord,x.nit))}
-   <span class="sub">A pagar <b>${peso(x.valor)}</b> (factura ${peso(x.total)}, retención ${peso(x.rf)}${x.riva?", reteIVA "+peso(x.riva):""}${x.rica?", reteICA "+peso(x.rica):""}${x.saldo>x.valor?", abono de un saldo de "+peso(x.saldo):""})</span>
-   ${x.cruce&&!x.pago?`<span class="sub warn-t">Compras propone cruzar un saldo a favor de <b>${peso(x.cruce.valor)}</b> (${esc(x.cruce.motivo||"")}). Por transferir: <b>${peso(x.valor-x.cruce.valor)}</b>. Contabilidad lo aprueba al registrar el pago.</span>`:""}
+   <span class="sub">${(x.fac||[]).length?"Factura "+x.fac.map(esc).join(", "):"Factura pendiente"} por ${peso(x.total)} · retención ${peso(x.rf)}${x.riva?" · reteIVA "+peso(x.riva):""}${x.rica?" · reteICA "+peso(x.rica):""}</span>
+   ${x.cruce&&!x.pago?`<span class="sub warn-t">Saldo a favor por cruzar: <b>${peso(x.cruce.valor)}</b> (${esc(x.cruce.motivo||"")})</span>`:""}
    ${x.pago?.cruce>0?`<span class="sub">Saldo a favor aplicado: <b>${peso(x.pago.cruce)}</b> · transferido: <b>${peso(x.pago.transf)}</b>${x.cruce?` · motivo: ${esc(x.cruce.motivo||"")}`:""}</span>`:x.cruce&&x.pago?'<span class="sub">Contabilidad no aplicó el saldo a favor propuesto; se pagó todo por transferencia.</span>':""}
-   ${x.pago?`<span class="sub">Pagado ${peso(x.pago.valor)} el ${fecha(x.pago.fecha)} por ${esc(persona(x.pago.por))}${sp?(sp.borrado?" · comprobante eliminado (más de 30 días)":` · <a href="#" data-lsop="${lid}|${k}">ver comprobante</a>`):""}</span>`:""}
-   ${x.dif?`<span class="sub ${x.dif.estado==="conciliada"?"":"bad-t"}">Diferencia: programado ${peso(x.valor)}, pagado ${peso(x.pago?.valor)}${x.dif.motivo?` · ${esc(x.dif.motivo)} (${esc(persona(x.dif.por))})`:""}${x.dif.accion?" · "+({saldo:"queda saldo por pagar",favor:"saldo a favor de Belmira",corregir:"valor de la factura corregido a "+peso(x.dif.nuevo)})[x.dif.accion]:""}</span>`:""}
-   ${x.avisado?`<span class="sub">Avisado por ${esc(persona(x.avisado.por))} el ${fecha(x.avisado.fecha)} (${esc(x.avisado.medio)})</span>`:""}</div>
-   ${acc.length?`<div class="lin-a">${acc.join("")}</div>`:""}</div>`}).join("")}</details>`}
-/* Guardado seguro del lote (si otra persona lo cambió, se recarga) */
-async function guardarLote(lid,fn,msg){const fr=await DB.fresco(COL.pag,lid),l0=lotes().get(lid);if(fr&&JSON.stringify(fr)!==JSON.stringify(l0)){toast("Otra persona cambió este lote. Se recargó: revisa y repite.",5000);render();return}
- const n=JSON.parse(JSON.stringify(fr||l0));if(await fn(n)===false)return;await DB.set(COL.pag,lid,n);if(msg)toast(msg);render()}
+   ${x.rechazo?`<span class="sub bad-t">El banco rechazó el pago de ${peso(x.rechazo.pago?.valor)} del ${fecha(x.rechazo.pago?.fecha)}${x.rechazo.motivo?": "+esc(x.rechazo.motivo):""} (${esc(persona(x.rechazo.por))}, ${fecha(x.rechazo.fecha)}). El saldo volvió a «Programar pagos».</span>`:""}
+   ${x.dif?`<span class="sub ${x.dif.estado==="conciliada"?"":"bad-t"}">Diferencia: programado ${peso(x.valor)}, pagado ${peso(x.pago?.valor)}${x.dif.motivo?` · ${esc(x.dif.motivo)} (${esc(persona(x.dif.por))})`:""}${x.dif.accion?" · "+({saldo:"queda saldo por pagar",favor:"saldo a favor de Belmira",corregir:"valor de la factura corregido a "+peso(x.dif.nuevo)})[x.dif.accion]:""}</span>`:""}</div>
+   ${acc.length?`<div class="lin-a">${acc.join("")}</div>`:""}</div>`}
+/* Compara sin importar el orden de los campos (la base los devuelve en otro orden) */
+const canon=v=>Array.isArray(v)?"["+v.map(canon).join()+"]":v&&typeof v==="object"?"{"+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+":"+canon(v[k])).join()+"}":JSON.stringify(v??null);
+/* Guardado seguro del lote (si otra persona lo cambió, se recarga). Devuelve true si guardó */
+async function guardarLote(lid,fn,msg){const l0=lotes().get(lid),fr=await DB.fresco(COL.pag,lid);if(fr&&canon(fr)!==canon(l0)){toast("Otra persona cambió este lote. Se recargó: revisa y repite.",5000);render();return false}
+ const n=JSON.parse(JSON.stringify(fr||l0));if(await fn(n)===false)return false;await DB.set(COL.pag,lid,n);if(msg)toast(msg);render();return true}
 /* Pedido completo en Excel: encabezado y una fila por artículo (incluye anulados y los pasados a otro pedido, para trazabilidad) */
 async function exportarPedido(id,o){const X=await cargarXLSX(),e=estado(o);
  const ap=o.aprob?.ok?(o.aprob.hist?"Aprobado antes de la app (histórico de OC)":o.aprob.auto?"No requiere (jefe de área)":"Aprobó "+persona(o.aprob.por||o.jefe)+(o.aprob.fecha?" el "+fecha(o.aprob.fecha):"")):o.aprob?.ok===false?"Rechazado":"Pendiente: "+persona(o.jefe);
@@ -1889,28 +1951,127 @@ async function exportarPagos(filas,nombre){const X=await cargarXLSX();filas=[...
  const T=new Map();for(const f of filas){const t=T.get(f.nit)||{peds:[],facs:new Set(),v:0};t.peds.push(f.ord);(f.fac||[]).forEach(x=>t.facs.add(x));t.v+=f.valor-(f.cruce?.valor||0);T.set(f.nit,t)}
  const dt=[["Proveedor","NIT","Tipo de identificación","DV","Banco","Tipo de cuenta","Cuenta","Pedidos","Facturas","Valor a transferir"]];for(const[nit,t]of T){const p=provs().get(nit)||{},c=ctas().get(nit)||{};dt.push([p.nombre||nit,nit,tidDe(p),p.dv||"",c.banco||"",c.tipoCuenta||"",c.numero||"",t.peds.join(", "),[...t.facs].join(", "),t.v])}
  dt.push(["Total","","","","","","","","",[...T.values()].reduce((s,t)=>s+t.v,0)]);const wt=X.utils.aoa_to_sheet(dt);for(let r=1;r<dt.length;r++){const ce=wt[X.utils.encode_cell({r,c:9})];if(ce&&typeof ce.v==="number")ce.z='"$"#,##0'}
- wt["!cols"]=[{wch:34},{wch:13},{wch:20},{wch:4},{wch:14},{wch:10},{wch:16},{wch:24},{wch:20},{wch:16}];X.utils.book_append_sheet(wb,wt,"Transferencias");X.writeFile(wb,nombre+".xlsx")}
+ wt["!cols"]=[{wch:34},{wch:13},{wch:20},{wch:4},{wch:14},{wch:10},{wch:16},{wch:24},{wch:20},{wch:16}];X.utils.book_append_sheet(wb,wt,"Transferencias");wb.SheetNames.reverse();X.writeFile(wb,nombre+".xlsx")}
 const filaLote=x=>{const valor=Math.min(Math.round(S.pg.sel.get(x.key)||x.saldo),x.saldo),c=S.pg.cr.get(x.key),cv=Math.min(Math.round(+c?.v||0),valor);
  return{ord:x.id,nit:x.nit,fac:x.fac,total:x.lq.total,sub:x.lq.sub,iva:x.lq.iva,rf:x.lq.rf,riva:x.lq.riva,rica:x.lq.rica,neto:x.neto,saldo:x.saldo,valor,estado:"programado",...(cv>0?{cruce:{valor:cv,motivo:(c.m||"").trim(),por:ME(),fecha:hoy()}}:{})}};
 /* Comprobantes: se guardan máximo 30 días (solo sirven para enviarlos al proveedor) */
 let limpiado=false;
 async function limpiarSoportes(){if(limpiado||!(S.gestion||S.pagos)||!DB.listo(COL.pag))return;limpiado=true;const lim=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
  for(const[lid,l]of lotes()){const viejos=(l.lineas||[]).map((x,k)=>[x,k]).filter(([x])=>x.soporte&&!x.soporte.borrado&&x.soporte.subido<lim);if(!viejos.length)continue;
-  try{await S.sb.storage.from("pagos").remove(viejos.map(([x])=>x.soporte.path));await guardarLote(lid,n=>{for(const[,k]of viejos)n.lineas[k].soporte.borrado=hoy()})}catch(e){console.warn(e)}}}
+  try{await S.sb.storage.from("pagos").remove([...new Set(viejos.map(([x])=>x.soporte.path))]);await guardarLote(lid,n=>{for(const[,k]of viejos)n.lineas[k].soporte.borrado=hoy()})}catch(e){console.warn(e)}}}
 async function comprimir(file){if(!/^image\//.test(file.type))return file;const img=await createImageBitmap(file);const k=Math.min(1,1600/Math.max(img.width,img.height));
  const cv=document.createElement("canvas");cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
  const b=await new Promise(r=>cv.toBlob(r,"image/jpeg",.72));return new File([b],file.name.replace(/\.\w+$/,"")+".jpg",{type:"image/jpeg"})}
-function dlgRegistrarPago(lid,k){const l=lotes().get(lid),x=l.lineas[k],p=provs().get(x.nit)||{nombre:x.nit},c=ctas().get(x.nit);
- abrir(`Registrar pago · ${esc(p.nombre)}`,`<div class="o-info"><div><span>A pagar</span><b>${peso(x.valor)}</b></div><div><span>Cuenta</span><b>${c?esc((c.banco||"")+" "+(c.tipoCuenta||"")+" "+c.numero):"Sin cuenta registrada"}</b></div><div><span>Pedido y factura</span><b>${esc(x.ord)} · ${(x.fac||[]).map(esc).join(", ")}</b></div></div>
-  <div class="fgrid"><label class="f">Valor transferido<input class="inp" id="rp-v" type="number" min="0" step="1" value="${x.valor-(x.cruce?.valor||0)}"></label>
-  ${x.cruce?`<label class="f">Saldo a favor que se aplica<input class="inp" id="rp-c" type="number" min="0" step="1" value="${x.cruce.valor}"></label>`:""}<label class="f">Fecha del pago<input class="inp" id="rp-f" type="date" value="${hoy()}"></label>
+/* Registrar el pago de un proveedor: un valor, un comprobante y las OC que cubre */
+function dlgRegistrarPago(lid,nit){const l=lotes().get(lid),L=gruposLote(l).find(g=>g.nit===nit).L.filter(o=>o.x.estado==="programado"),p=provs().get(nit)||{nombre:nit},c=ctas().get(nit);if(!L.length)return;
+ const total=L.reduce((s,o)=>s+transfDe(o.x),0);
+ abrir(`Registrar pago · ${esc(p.nombre)}`,`<div class="o-info"><div><span>Por transferir</span><b>${peso(total)}</b></div><div><span>Cuenta</span><b>${c?esc((c.banco||"")+" "+(c.tipoCuenta||"")+" "+c.numero):"Sin cuenta registrada"}</b></div><div><span>NIT</span><b>${esc(nit)}</b></div></div>
+  <div class="rp-l">${L.map((o,i)=>`<div class="rp-o"><label><input type="checkbox" data-rpo="${i}" checked${L.length===1?" disabled":""}> <b>${esc(o.x.ord)}</b> <span class="muted small">${(o.x.fac||[]).map(esc).join(", ")||"factura pendiente"}</span></label><b>${peso(o.x.valor)}</b><span class="sub" data-rpr="${i}"></span>
+   ${o.x.cruce?`<label class="f">Saldo a favor que se aplica (${esc(o.x.cruce.motivo||"")})<input class="inp" type="text" inputmode="numeric" data-rpc="${i}" value="${peso(o.x.cruce.valor)}"></label>`:""}</div>`).join("")}</div>
+  ${L.length>1?'<p class="muted small">Si el comprobante no cubre todas las OC, desmarca las que no: siguen por pagar y las registras después con el otro comprobante.</p>':""}
+  <div class="fgrid"><label class="f">Valor transferido<input class="inp" id="rp-v" type="text" inputmode="numeric" value="${peso(total)}"></label><label class="f">Fecha del pago<input class="inp" id="rp-f" type="date" value="${hoy()}"></label>
   <label class="f wide">Comprobante (PDF o foto)<input class="inp" id="rp-a" type="file" accept="application/pdf,image/*"></label></div>
-  ${x.cruce?`<p class="sug">Compras propone cruzar un saldo a favor de <b>${peso(x.cruce.valor)}</b>: ${esc(x.cruce.motivo||"")}. Si Contabilidad lo aprueba, deja el valor; si no, escribe 0 y transfiere el total. La app no lleva la contabilidad del saldo: eso sigue en Contabilidad.</p>`:""}<p class="muted small">El comprobante se guarda 30 días, para que Compras se lo envíe al proveedor; después se borra (el original queda en el banco). Si el valor no coincide con lo programado, la app avisa a Compras y a Contabilidad para conciliar.</p>`,
+  <label class="rp-b"><input type="checkbox" id="rp-b"> El comprobante dice «pendiente respuesta de otros bancos»</label>
+  <p class="sug" id="rp-d" hidden></p>${L.some(o=>o.x.cruce)?'<p class="muted small">Si Contabilidad no aprueba un saldo a favor, escribe 0 y transfiere el total. La app no lleva la contabilidad del saldo.</p>':""}
+  <p class="muted small">El comprobante se guarda 30 días para que Compras se lo envíe al proveedor; el original queda en el banco.</p>`,
   '<button class="btn" data-cerrar>Cancelar</button><button class="btn pri" id="rp-ok">Guardar pago</button>');
- $("#rp-ok").onclick=e=>guardando(e.target,async()=>{const tr=Math.round(+$("#rp-v").value)||0,cr=$("#rp-c")?Math.round(+$("#rp-c").value)||0:0,v=tr+cr,f=$("#rp-f").value,a=$("#rp-a").files[0];if(!(v>0))throw{message:"Escribe el valor pagado."};if(cr<0||tr<0)throw{message:"Los valores no pueden ser negativos."};if(tr>0&&!a)throw{message:"Adjunta el comprobante de la transferencia."};if(a&&a.size>8e6)throw{message:"El archivo pesa más de 8 MB."};
-  let fz=null,path=null;if(a){fz=await comprimir(a);path=`${lid}/${k}-${Date.now()}.${fz.type==="application/pdf"?"pdf":"jpg"}`;const{error}=await S.sb.storage.from("pagos").upload(path,fz,{contentType:fz.type,upsert:false});if(error)throw{message:"No se pudo subir el comprobante: "+error.message}}
-  await guardarLote(lid,n=>{const y=n.lineas[k];if(y.pago)throw{message:"Este pago ya fue registrado."};y.pago={valor:v,fecha:f,por:ME(),en:new Date().toISOString(),...(y.cruce?{transf:tr,cruce:cr}:{})};if(a)y.soporte={path,nombre:a.name,subido:hoy(),por:ME()};
-   if(v!==Math.round(y.valor)){y.estado="diferencia";y.dif={estado:"abierta",prog:y.valor,pagado:v}}else y.estado="pagado"},v===Math.round(x.valor)?"Pago registrado.":"Pago registrado con diferencia: Compras y Contabilidad deben conciliarla.");dlg.close()})}
+ let mano=false;const vi=$("#rp-v");
+ const leer=()=>{const Q=L.filter((_,i)=>dlg.querySelector(`[data-rpo="${i}"]`).checked),cr=Q.map(o=>{const e=dlg.querySelector(`[data-rpc="${L.indexOf(o)}"]`);return e?Math.min(pesosDe(e.value),Math.round(o.x.valor)):0});return{Q,cr,esp:Q.reduce((s,o,i)=>s+Math.round(o.x.valor)-cr[i],0)}};
+ const pinta=()=>{const{Q,cr,esp}=leer();if(!mano)vi.value=peso(esp);const v=pesosDe(vi.value),R=repartir(Q,v,cr),d=$("#rp-d");
+  L.forEach((o,i)=>{const r=R.find(y=>y.k===o.k),t=dlg.querySelector(`[data-rpr="${i}"]`);t.textContent=!Q.includes(o)?"No va en este comprobante: sigue por pagar":!r?"No alcanza: sigue por pagar en el lote":r.v===Math.round(o.x.valor)?"Queda pagada como la programó Compras":`Queda con diferencia: se registran ${peso(r.v)}`});
+  d.hidden=v===esp||!Q.length;d.textContent=v===esp?"":`Transferiste ${peso(Math.abs(v-esp))} ${v>esp?"de más":"de menos"} frente a lo programado. Se registra como diferencia, y Gerencia aprueba la conciliación.`};
+ vi.oninput=()=>{mano=true;pinta()};vi.onblur=()=>vi.value=peso(pesosDe(vi.value));dlg.querySelectorAll("[data-rpo]").forEach(e=>e.onchange=()=>{mano=false;pinta()});dlg.querySelectorAll("[data-rpc]").forEach(e=>{e.oninput=()=>{mano=false;pinta()};e.onblur=()=>e.value=peso(pesosDe(e.value))});pinta();
+ $("#rp-ok").onclick=e=>guardando(e.target,async()=>{const{Q,cr}=leer(),v=pesosDe(vi.value),f=$("#rp-f").value,a=$("#rp-a").files[0],R=repartir(Q,v,cr);
+  if(!Q.length)throw{message:"Marca al menos una OC."};if(!R.length)throw{message:"Escribe el valor pagado."};if(!f)throw{message:"Escribe la fecha del pago."};if(v>0&&!a)throw{message:"Adjunta el comprobante de la transferencia."};if(a&&a.size>8e6)throw{message:"El archivo pesa más de 8 MB."};
+  let sop=null;if(a&&v>0){const fz=await comprimir(a);sop={path:await subirSoporte(lid,R[0].k,fz),nombre:a.name,subido:hoy(),por:ME()}}
+  let ok=false;try{ok=await guardarLote(lid,n=>{for(const o of R)ponerPago(n.lineas[o.k],o,f,sop,$("#rp-b").checked?"pendiente":"")})}finally{if(!ok&&sop)await borrarSoportes([sop.path])}
+  if(!ok)throw{message:"Otra persona cambió este lote. Se recargó: cierra y vuelve a abrir."};
+  toast(R.some(o=>o.v!==Math.round(o.x.valor))?"Pago registrado con diferencia: Compras y Contabilidad deben conciliarla.":`Pago registrado: ${R.length} OC con un comprobante.`,4500);dlg.close()})}
+
+/* ---------- Comprobantes del banco en un solo PDF (22 dic): una página = un comprobante. Se lee en el equipo; nada se envía a otro servicio.
+   Valor, fecha y estado salen del texto. En Davivienda el destinatario viene dibujado: se lee como imagen (OCR). ---------- */
+const cargaJS=(u,g)=>new Promise((res,rej)=>{if(window[g])return res(window[g]);const s=document.createElement("script");s.src=u;s.onload=()=>res(window[g]);s.onerror=()=>rej({message:"No se pudo cargar el lector de comprobantes. Revisa la conexión."});document.head.appendChild(s)});
+const MESES=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+/* $ 8.870.036,00 · $ 8,870,036.00 · $8.870.036 */
+function montoTxt(t){const m=/\$\s*(\d[\d.,]*)/.exec(t);if(!m)return 0;const s=m[1].replace(/[.,]+$/,"");return Math.round(+s.replace(/[.,]\d{2}$/,"").replace(/\D/g,"")||0)}
+function fechaTxt(t){let m=/(\d{1,2})\s*de\s*([a-záéíóú]+)\s*(?:,|de)?\s*(?:de\s*)?(\d{4})/i.exec(t);if(m){const i=MESES.indexOf(norm(m[2]));if(i>=0)return`${m[3]}-${String(i+1).padStart(2,"0")}-${m[1].padStart(2,"0")}`}
+ m=/\b(\d{4})[-/](\d{2})[-/](\d{2})\b/.exec(t);if(m)return m[0].replace(/\//g,"-");m=/\b(\d{2})[-/](\d{2})[-/](\d{4})\b/.exec(t);return m?`${m[3]}-${m[2]}-${m[1]}`:""}
+const bancoTxt=t=>/rechaz|fallid|no exitos|devuelt/i.test(t)?"rechazado":/pendiente|en proceso/i.test(t)?"pendiente":/exitos|aprobad/i.test(t)?"ok":"";
+/* Números de documento posibles de un texto (sin el de Belmira). El banco escribe el NIT con el dígito de verificación pegado */
+const docsTxt=t=>[...new Set((t.replace(/\$\s*\d[\d.,]*/g," ").replace(/(\d)[.\s](?=\d{3}\b)/g,"$1").match(/\d[\d-]{5,12}/g)||[]).map(soloDig).filter(d=>d.length>=6&&d.length<=11&&!d.startsWith(NIT_EMPRESA)))];
+const mismoNit=(d,nit)=>d===nit||d===nit+String(dvNit(nit));
+async function leerComprobantes(files,prog){const out=[];let ocr=null;
+ const lector=async()=>ocr||(ocr=await(await cargaJS("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js","Tesseract")).createWorker("eng"));
+ try{let fin=0;const D=[];for(const f of files){if(f.size>25e6)throw{message:f.name+" pesa más de 25 MB."};const doc=await abrirPDF(f);D.push([f,doc])}
+  const tot=D.reduce((s,[,d])=>s+d.numPages,0);
+  for(const[f,doc]of D)for(let n=1;n<=doc.numPages;n++){prog(++fin,tot);const pg=await doc.getPage(n),tc=await pg.getTextContent(),vp=pg.getViewport({scale:3});
+   let t=tc.items.map(i=>i.str).join(" ").replace(/\s+/g," "),dest="",cv=null;
+   const pinta=async()=>{if(!cv){cv=document.createElement("canvas");cv.width=vp.width;cv.height=vp.height;await pg.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise}return cv};
+   const y=re=>{const i=tc.items.find(i=>re.test(i.str.trim()));return i?vp.height-i.transform[5]*3:null},y0=y(/^Destino$/i),y1=y(/^Tenga presente/i);
+   if(t.replace(/\s/g,"").length<40){t=(await(await lector()).recognize(await pinta())).data.text;dest=t}
+   else if(y0!=null&&!docsTxt(t.slice(t.search(/Destino/i))).length){const a=y0+15,h=(y1||vp.height*.85)-45-a;if(h>30)dest=(await(await lector()).recognize(await pinta(),{rectangle:{left:Math.round(vp.width*.14),top:Math.round(a),width:Math.round(vp.width*.72),height:Math.round(h)}})).data.text}
+   else dest=/Destino/i.test(t)?t.slice(t.search(/Destino/i)):t;
+   out.push({id:out.length,f,doc,n,np:doc.numPages,v:montoTxt(t),fecha:fechaTxt(t),banco:bancoTxt(t),docs:docsTxt(dest),nom:(dest.split("\n").map(s=>s.trim()).find(s=>/[A-Za-zÑñ]{4}/.test(s)&&!/^destino/i.test(s))||"").replace(/:.*$/,"").slice(0,60)});
+   if(cv)cv.width=cv.height=0;pg.cleanup()}
+ }finally{if(ocr)await ocr.terminate()}return out}
+/* Saca una página como PDF propio, para que ningún proveedor vea los pagos de otros */
+const fuentes=new WeakMap();
+async function paginaPDF(r){if(r.np===1&&r.f.size<8e6)return r.f;const PL=await cargaJS("https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js","PDFLib");
+ try{let s=fuentes.get(r.f);if(!s){s=await PL.PDFDocument.load(await r.f.arrayBuffer());fuentes.set(r.f,s)}const o=await PL.PDFDocument.create(),[q]=await o.copyPages(s,[r.n-1]);o.addPage(q);return new File([await o.save()],"comprobante.pdf",{type:"application/pdf"})}
+ catch(e){/* PDF con clave: se guarda la página como imagen */const pg=await r.doc.getPage(r.n),vp=pg.getViewport({scale:2}),cv=document.createElement("canvas");cv.width=vp.width;cv.height=vp.height;await pg.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;return new File([await new Promise(z=>cv.toBlob(z,"image/jpeg",.8))],"comprobante.jpg",{type:"image/jpeg"})}}
+/* Grupo de OC cuya suma es igual al valor del comprobante: primero todas, luego cualquier combinación */
+function comboExacto(L,v){for(const con of [true,false]){const e=o=>con?transfDe(o.x):Math.round(o.x.valor);if(L.length&&L.reduce((s,o)=>s+e(o),0)===v)return{L,con};
+  const m=Math.min(L.length,14);for(let b=1;b<1<<m;b++){let s=0;for(let i=0;i<m;i++)if(b>>i&1)s+=e(L[i]);if(s===v)return{L:L.filter((_,i)=>i<m&&b>>i&1),con}}}return null}
+/* Cruza los comprobantes con todo lo que está por pagar en los lotes enviados */
+function cruzar(R){const P=[];for(const[lid,l]of lotes())(l.lineas||[]).forEach((x,k)=>{if(x.estado==="programado")P.push({lid,k,x})});P.sort(porOrd);
+ const nits=[...new Set(P.map(o=>o.x.nit))],libre=new Set(P);
+ for(const r of R){r.nit=r.man!==undefined?r.man:nits.find(n=>r.docs.some(d=>mismoNit(d,n)))||"";r.asig=[];r.tipo="";r.esp=0}
+ const usar=(r,A,tipo)=>{r.asig=A;r.tipo=tipo;for(const o of A)for(const q of libre)if(q.lid===o.lid&&q.k===o.k)libre.delete(q)};
+ const de=n=>[...libre].filter(o=>o.x.nit===n);
+ for(const r of R){if(!r.nit||!r.v||r.banco==="rechazado")continue;const c=comboExacto(de(r.nit),r.v);if(c)usar(r,repartir(c.L,r.v,c.con?c.L.map(o=>+o.x.cruce?.valor||0):null),"listo")}
+ for(const r of R){if(r.tipo)continue;const L=r.nit?de(r.nit):[];
+  if(r.banco==="rechazado")r.tipo="rechazado";
+  else if(L.length&&r.v){r.esp=L.reduce((s,o)=>s+transfDe(o.x),0);usar(r,repartir(L,r.v,L.map(o=>+o.x.cruce?.valor||0)),"revisar")}
+  else if(!r.v||(!r.docs.length&&!r.nit))r.tipo="asignar";
+  else{r.ya=null;for(const[lid,l]of lotes())(l.lineas||[]).forEach((x,k)=>{if(x.pago&&x.pago.fecha===r.fecha&&r.docs.some(d=>mismoNit(d,x.nit))&&cubre(lid,k).reduce((s,o)=>s+pagadoTransf(o.x),0)===r.v)r.ya=lid});r.tipo=r.ya?"ya":"fuera"}}
+ return nits}
+function dlgComprobantes(){let R=null,nits=[];dlg.classList.add("ancho");dlg.addEventListener("close",()=>dlg.classList.remove("ancho"),{once:true});
+ abrir("Subir comprobantes del banco",`<p style="margin-top:0">Sube el PDF con todos los comprobantes, uno por página. La app busca a qué proveedor y a qué OC corresponde cada uno; tú revisas antes de guardar.</p>
+  <label class="f">Archivo del banco (PDF)<input class="inp" id="cb-f" type="file" accept="application/pdf" multiple></label><p class="muted small" id="cb-p" role="status">El archivo se lee en este equipo. Solo se guardan los comprobantes que confirmes.</p><div id="cb-r"></div>`,
+  '<button class="btn" data-cerrar>Cancelar</button><button class="btn pri" id="cb-ok" disabled>Registrar pagos</button>');
+ const sel=r=>r.asig.length&&(r.on??r.tipo==="listo");
+ const TX={listo:["Listos","ok"],revisar:["Por revisar: el valor no coincide","warn"],asignar:["Por asignar: no se pudieron leer","warn"],rechazado:["Rechazados por el banco: no se registran","bad"],ya:["Ya estaban registrados",""],fuera:["No están en los lotes de Compras: no se guardan",""]};
+ const carta=r=>{const n=r.nit?nomProv(r.nit):r.nom||"Sin leer";return`<div class="cb-c"><input type="checkbox" data-cbs="${r.id}" aria-label="Registrar el pago de ${esc(n)}"${sel(r)?" checked":""}${r.asig.length?"":" disabled"}>
+   <div class="lin-t"><div class="lin-h"><b>${esc(n)}</b>${r.banco==="pendiente"?' <span class="chip warn">Pendiente del banco</span>':""}</div>
+   <span class="sub">${r.docs[0]?"Documento "+esc(r.docs[0])+" · ":""}${r.fecha?fecha(r.fecha):'<span class="warn-t">sin fecha: se usa la de hoy</span>'} · página ${r.n} · <a href="#" data-cbv="${r.id}">ver</a></span>
+   ${r.asig.length?`<span class="sub que">${r.asig.map(o=>`${esc(o.x.ord)} ${peso(o.v)}${o.cruce?` (incluye saldo a favor ${peso(o.cruce)})`:""}${o.v!==Math.round(o.x.valor)?` de ${peso(o.x.valor)}`:""}`).join(" · ")}</span>`:""}
+   ${r.tipo==="revisar"?`<span class="sub warn-t">El banco pagó ${peso(r.v)} y por pagar hay ${peso(r.esp)} (${peso(Math.abs(r.v-r.esp))} de ${r.v>r.esp?"más":"menos"}). Si lo marcas, se registra lo pagado y lo que no cuadre queda como diferencia para que Gerencia la apruebe.</span>`:""}
+   ${r.tipo==="ya"||!r.v?"":`<label class="cb-a">Proveedor <select class="inp" data-cba="${r.id}"><option value="">Ninguno de los lotes</option>${nits.map(x=>`<option value="${esc(x)}"${x===r.nit?" selected":""}>${esc(nomProv(x))}</option>`).join("")}</select></label>`}</div>
+   <b class="cb-v">${r.v?peso(r.v):"Sin valor"}</b></div>`};
+ const pinta=()=>{nits=cruzar(R).sort((a,b)=>nomProv(a).localeCompare(nomProv(b),"es"));
+  $("#cb-r").innerHTML=Object.entries(TX).map(([t,[tit,c]])=>{const Q=R.filter(r=>r.tipo===t);return Q.length?`<details class="cb-g" data-cbg="${t}"${["listo","revisar","asignar","rechazado"].includes(t)||ab.has(t)?" open":""}><summary><span class="chip ${c}">${Q.length}</span> ${tit} <span class="muted small">${peso(Q.reduce((s,r)=>s+r.v,0))}</span></summary>${Q.map(carta).join("")}</details>`:""}).join("");
+  dlg.querySelectorAll("[data-cbs]").forEach(e=>e.onchange=()=>{R[+e.dataset.cbs].on=e.checked;pie()});
+  dlg.querySelectorAll("[data-cba]").forEach(e=>e.onchange=()=>{const r=R[+e.dataset.cba];r.man=e.value;r.on=undefined;dlg.querySelectorAll("[data-cbg]").forEach(d=>d.open?ab.add(d.dataset.cbg):ab.delete(d.dataset.cbg));pinta()});
+  dlg.querySelectorAll("[data-cbv]").forEach(e=>e.onclick=async ev=>{ev.preventDefault();const w=window.open("","_blank");try{const u=URL.createObjectURL(await paginaPDF(R[+e.dataset.cbv]));if(w)w.location=u;setTimeout(()=>URL.revokeObjectURL(u),6e4)}catch(x){w?.close();toast("No se pudo abrir la página.")}});pie()};
+ const ab=new Set();
+ const pie=()=>{const Q=R.filter(sel),b=$("#cb-ok");b.disabled=!Q.length;b.textContent=Q.length?`Registrar ${Q.length} pago${Q.length>1?"s":""} · ${peso(Q.reduce((s,r)=>s+r.v,0))}`:"Registrar pagos"};
+ $("#cb-f").onchange=async e=>{const F=[...e.target.files];if(!F.length)return;const p=$("#cb-p");e.target.disabled=true;R=null;$("#cb-r").innerHTML="";$("#cb-ok").disabled=true;
+  try{const Q=await leerComprobantes(F,(n,t)=>{if(!p.isConnected)throw{message:"cancelado"};p.textContent=`Leyendo ${n} de ${t}…`});if(!p.isConnected)return;R=Q;p.textContent=`Se leyeron ${R.length} comprobantes por ${peso(R.reduce((s,r)=>s+r.v,0))}. Revisa y confirma.`;pinta()}
+  catch(x){if(p.isConnected){p.textContent="No se pudo leer el archivo.";toast(x.message||"No se pudo leer el archivo.",5000)}}finally{e.target.disabled=false}};
+ $("#cb-ok").onclick=e=>guardando(e.target,async()=>{const Q=R.filter(sel),H=[],sub=[];$("#cb-f").disabled=true;
+  try{let i=0;for(const r of Q){e.target.textContent=`Guardando ${++i} de ${Q.length}…`;const o=r.asig[0],path=await subirSoporte(o.lid,o.k,await paginaPDF(r));sub.push(path);H.push({r,sop:{path,nombre:`${r.f.name} (página ${r.n})`,subido:hoy(),por:ME()}})}
+   const todo=H.flatMap(({r,sop})=>r.asig.map(o=>({...o,r,sop})));let hechos=0;
+   try{for(const lid of new Set(todo.map(o=>o.lid))){await enLotes(todo.filter(o=>o.lid===lid),(y,o)=>ponerPago(y,o,o.r.fecha||hoy(),o.sop,o.r.banco));hechos++}}
+   catch(x){const vivos=new Set([...lotes().values()].flatMap(l=>(l.lineas||[]).map(y=>y.soporte?.path)));await borrarSoportes(sub.filter(p=>!vivos.has(p)));sub.length=0;pinta();throw hechos?{message:"Se guardó una parte. "+(x.message||"")+" Revisa lo que queda en la lista."}:x}
+   toast(`${Q.length} comprobante${Q.length>1?"s":""} registrado${Q.length>1?"s":""} en ${todo.length} OC.`,5000);dlg.close()}
+  catch(x){if(sub.length)await borrarSoportes(sub);throw x}finally{const f=$("#cb-f");if(f)f.disabled=false}})}
+/* El banco destino respondió */
+const bancoOk=R=>enLotes(R.filter(o=>o.x.pago?.banco==="pendiente"),y=>{y.pago={...y.pago,banco:"ok",conf:{por:ME(),fecha:hoy()}}});
+function dlgRechazo(lid,k){const T=cubre(lid,k),v=T.reduce((s,o)=>s+pagadoTransf(o.x),0);
+ abrir("El banco rechazó el pago",`<p style="margin-top:0">Pago de <b>${peso(v)}</b> a <b>${esc(nomProv(T[0].x.nit))}</b>. ${T.length>1?`Las ${T.length} OC que cubre (${T.map(o=>esc(o.x.ord)).join(", ")}) vuelven`:`La OC ${esc(T[0].x.ord)} vuelve`} a «Programar pagos» para que Compras ${T.length>1?"las":"la"} envíe otra vez.</p>${T.some(o=>o.x.avisado)?'<p class="sug">Al proveedor ya se le avisó de este pago: Compras debe contarle que fue rechazado.</p>':""}
+  <label class="f">Motivo que da el banco<textarea id="rz-m" placeholder="Ej.: cuenta inactiva, el NIT no corresponde a la cuenta…"></textarea></label>`,'<button class="btn" data-cerrar>Cancelar</button><button class="btn pri" id="rz-ok">Registrar rechazo</button>');
+ $("#rz-ok").onclick=e=>guardando(e.target,async()=>{const m=$("#rz-m").value.trim();if(!m)throw{message:"Escribe el motivo."};
+  await enLotes(T,y=>{const cor=y.dif?.estado==="conciliada"&&y.dif.accion==="corregir";y.rechazo={pago:y.pago,...(y.avisado?{avisado:y.avisado}:{}),...(y.dif&&!cor?{dif:y.dif}:{}),motivo:m,por:ME(),fecha:hoy()};delete y.pago;delete y.avisado;if(!cor)delete y.dif;y.estado="rechazado"});toast("Rechazo registrado. El saldo volvió a Programar pagos.",4500);dlg.close()})}
 function dlgConciliar(lid,k){const x=lotes().get(lid).lineas[k],d=(x.pago?.valor||0)-x.valor;
  abrir("Conciliar diferencia de pago",`<p>Se programaron <b>${peso(x.valor)}</b> y se pagaron <b>${peso(x.pago?.valor)}</b> (${d>0?"pagado de más":"pagado de menos"}: ${peso(Math.abs(d))}).</p>
   <label class="f">Motivo de la diferencia<textarea id="cd-m" placeholder="Ej.: el proveedor descontó una nota crédito, se cobró el flete aparte…"></textarea></label>
@@ -1920,15 +2081,19 @@ function dlgConciliar(lid,k){const x=lotes().get(lid).lineas[k],d=(x.pago?.valor
  dlg.querySelectorAll("[name=cd-a]").forEach(r=>r.onchange=()=>$("#cd-nw").hidden=dlg.querySelector("[name=cd-a]:checked").value!=="corregir");
  $("#cd-ok").onclick=e=>guardando(e.target,async()=>{const m=$("#cd-m").value.trim(),a=dlg.querySelector("[name=cd-a]:checked")?.value;if(!m)throw{message:"Escribe el motivo."};if(!a)throw{message:"Elige cómo se concilia."};
   await guardarLote(lid,n=>{const y=n.lineas[k];y.dif={...y.dif,motivo:m,accion:a,por:ME(),fecha:hoy(),estado:"por-aprobar"};if(a==="corregir")y.dif.nuevo=Math.round(+$("#cd-n").value)},"Enviado a Gerencia para aprobación.");dlg.close()})}
-async function enviarComprobante(lid,k){const x=lotes().get(lid).lineas[k],p=provs().get(x.nit)||{nombre:x.nit};
- const txt=`Hola, ${p.nombre}. Truchas Belmira les realizó el pago de ${peso(x.pago.valor)} el ${fecha(x.pago.fecha)}, correspondiente a ${(x.fac||[]).length>1?"las facturas":"la factura"} ${(x.fac||[]).join(", ")} (pedido ${x.ord}). Adjuntamos el comprobante. Quedamos atentos para coordinar la entrega.`;
- let file=null;try{const{data,error}=await S.sb.storage.from("pagos").download(x.soporte.path);if(error)throw error;file=new File([data],`Comprobante ${x.ord} ${p.nombre}.${x.soporte.path.split(".").pop()}`,{type:data.type})}catch(e){toast("No se pudo descargar el comprobante.",4000);return}
- const marcar=medio=>guardarLote(lid,n=>{n.lineas[k].avisado={por:ME(),fecha:hoy(),medio}},"Quedó registrado que se avisó al proveedor.");
+async function archivoComp(lid,k){const T=cubre(lid,k),x=T[0].x,{data,error}=await S.sb.storage.from("pagos").download(x.soporte.path);if(error)throw error;
+ return new File([data],`Comprobante ${nomProv(x.nit).replace(/[^\p{L}\p{N} ._-]/gu,"").trim()} ${x.pago?.fecha||x.soporte.subido}.${x.soporte.path.split(".").pop()}`,{type:data.type})}
+async function descargarComp(lid,k){let f;try{f=await archivoComp(lid,k)}catch(e){toast("No se pudo descargar el comprobante.",4000);return}const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000)}
+/* Un solo envío por comprobante, con todas las OC que cubre */
+async function enviarComprobante(lid,k){const T=cubre(lid,k),x=T[0].x,p=provs().get(x.nit)||{nombre:x.nit},v=T.reduce((s,o)=>s+pagadoTransf(o.x),0),fac=[...new Set(T.flatMap(o=>o.x.fac||[]))],ped=T.map(o=>o.x.ord);
+ const txt=`Hola, ${p.nombre}. Truchas Belmira les realizó un pago de ${peso(v)} el ${fecha(x.pago.fecha)}, correspondiente a ${fac.length?`${fac.length>1?"las facturas":"la factura"} ${fac.join(", ")} (${ped.length>1?"pedidos":"pedido"} ${ped.join(", ")})`:`${ped.length>1?"los pedidos":"el pedido"} ${ped.join(", ")}`}.${x.pago?.banco==="pendiente"?" La transferencia está en proceso en su banco.":""} Adjuntamos el comprobante. Quedamos atentos para coordinar la entrega.`;
+ let file=null;try{file=await archivoComp(lid,k)}catch(e){toast("No se pudo descargar el comprobante.",4000);return}
+ const marcar=async medio=>{try{await enLotes(T,y=>{y.avisado={por:ME(),fecha:hoy(),medio}});toast("Quedó registrado que se avisó al proveedor.")}catch(e){toast(e.message||"No se pudo guardar.",5000)}};
  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],text:txt,title:"Comprobante de pago"});await marcar("compartido desde el teléfono");return}catch(e){if(e.name==="AbortError")return}}
  const url=URL.createObjectURL(file);const tel=String(p.telefono||"").replace(/\D/g,""),correo=p.correo||"";
  abrir("Enviar comprobante al proveedor",`<p class="small">1. Descarga el comprobante. 2. Envíalo por WhatsApp o correo (el mensaje ya va escrito; adjunta el archivo). 3. Marca cómo lo enviaste.</p>
   <div class="row"><a class="btn" href="${url}" download="${esc(file.name)}">Descargar comprobante</a><a class="btn" target="_blank" rel="noopener" href="https://wa.me/${tel.length===10?"57"+tel:tel}?text=${encodeURIComponent(txt)}">Abrir WhatsApp</a>
-  <a class="btn" href="mailto:${esc(correo)}?subject=${encodeURIComponent("Comprobante de pago Truchas Belmira "+x.ord)}&body=${encodeURIComponent(txt)}">Abrir correo</a></div>`,
+  <a class="btn" href="mailto:${esc(correo)}?subject=${encodeURIComponent("Comprobante de pago Truchas Belmira "+ped.join(", "))}&body=${encodeURIComponent(txt)}">Abrir correo</a></div>`,
   '<button class="btn" data-cerrar>Cancelar</button><button class="btn" id="ec-w">Lo envié por WhatsApp</button><button class="btn pri" id="ec-c">Lo envié por correo</button>');
  $("#ec-w").onclick=()=>{marcar("WhatsApp");dlg.close()};$("#ec-c").onclick=()=>{marcar("correo");dlg.close()}}
 function dlgRetenciones(){const c=retCfg(),ed=S.gestion;
@@ -1958,16 +2123,25 @@ function enlazarPagos(){const pg=S.pg;
  document.querySelectorAll("[data-vord]").forEach(a=>a.onclick=ev=>{ev.preventDefault();dlgOrden(a.dataset.vord)});
  document.querySelectorAll("[data-lxls]").forEach(b=>b.onclick=()=>{const lid=b.dataset.lxls;exportarPagos(lotes().get(lid).lineas,lid)});
  const par=(s)=>{const[a,b,c]=s.split("|");return[a,+b,c]};
- document.querySelectorAll("[data-lpag]").forEach(b=>b.onclick=()=>dlgRegistrarPago(...par(b.dataset.lpag)));
+ document.querySelectorAll("[data-lpag]").forEach(b=>b.onclick=()=>dlgRegistrarPago(...b.dataset.lpag.split("|")));
+ document.querySelectorAll("[data-lcomp]").forEach(b=>b.onclick=dlgComprobantes);
+ document.querySelectorAll("[data-gp]").forEach(d=>d.ontoggle=()=>d.open?pg.ab.add(d.dataset.gp):pg.ab.delete(d.dataset.gp));
+ document.querySelectorAll("[data-ldes]").forEach(b=>b.onclick=()=>descargarComp(...par(b.dataset.ldes)));
+ document.querySelectorAll("[data-lbok]").forEach(b=>b.onclick=()=>guardando(b,async()=>{await bancoOk(cubre(...par(b.dataset.lbok)));toast("Pago confirmado por el banco.")}));
+ document.querySelectorAll("[data-lbtod]").forEach(b=>b.onclick=()=>guardando(b,async()=>{const lid=b.dataset.lbtod,M=new Map();lotes().get(lid).lineas.forEach((x,k)=>{if(x.pago?.banco==="pendiente")for(const o of cubre(lid,k))M.set(o.lid+"|"+o.k,o)});await bancoOk([...M.values()]);toast("Pagos confirmados por el banco.")}));
+ document.querySelectorAll("[data-lbno]").forEach(b=>b.onclick=()=>dlgRechazo(...par(b.dataset.lbno)));
  document.querySelectorAll("[data-ldif]").forEach(b=>b.onclick=()=>dlgConciliar(...par(b.dataset.ldif)));
  document.querySelectorAll("[data-ldap]").forEach(b=>b.onclick=()=>{const[lid,k,v]=par(b.dataset.ldap);guardando(b,()=>guardarLote(lid,n=>{const y=n.lineas[k];if(v==="1"){y.dif.estado="conciliada";y.dif.aprobo=ME();y.dif.fechaAprob=hoy();y.estado="pagado"}else{y.dif.estado="abierta";y.dif.rechazo={por:ME(),fecha:hoy()}}},v==="1"?"Conciliación aprobada.":"Conciliación devuelta para revisar."))});
  document.querySelectorAll("[data-lenv]").forEach(b=>b.onclick=()=>enviarComprobante(...par(b.dataset.lenv)));
- document.querySelectorAll("[data-lavi]").forEach(b=>b.onclick=()=>{const[lid,k]=par(b.dataset.lavi);guardando(b,()=>guardarLote(lid,n=>{n.lineas[k].avisado={por:ME(),fecha:hoy(),medio:"sin comprobante"}},"Listo."))});
+ document.querySelectorAll("[data-lavi]").forEach(b=>b.onclick=()=>guardando(b,async()=>{await enLotes(cubre(...par(b.dataset.lavi)),y=>{y.avisado={por:ME(),fecha:hoy(),medio:"sin comprobante"}});toast("Listo.")}));
  document.querySelectorAll("[data-lsop]").forEach(a=>a.onclick=async ev=>{ev.preventDefault();const[lid,k]=par(a.dataset.lsop),x=lotes().get(lid).lineas[k];const{data,error}=await S.sb.storage.from("pagos").createSignedUrl(x.soporte.path,300);if(error){toast("No se pudo abrir el comprobante.");return}window.open(data.signedUrl,"_blank","noopener")});
  if(pg.lote){const d=document.querySelector(`[data-lote-d="${pg.lote}"]`);if(d){d.open=true;d.scrollIntoView({block:"start"})}pg.lote=null}}
 
 /* ---------- Eventos ---------- */
-function enlazar(){if(S.vista==="pagos")enlazarPagos();if(S.vista==="historico")enlazarHist();
+function enlazar(){document.querySelectorAll("[data-vertodos]").forEach(b=>b.addEventListener("click",()=>verPendientes()));
+ document.querySelectorAll("[data-otro]").forEach(b=>b.onclick=()=>verPendientes(null,otrosPend(pendientes().otros).get(b.dataset.otro)||[],b.dataset.otro));
+ {const d=document.querySelector("details.otros");if(d)d.ontoggle=()=>{S.verOT=d.open}}
+ if(S.vista==="pagos")enlazarPagos();if(S.vista==="historico")enlazarHist();
  document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>location.hash=b.dataset.go);
  const qp=$("#qprov");if(qp){qp.oninput=()=>{S.q.prov=qp.value;S.lim.prov=100;repintar("#qprov")};$("#fprov").onchange=e=>{S.filtro.prov=e.target.value;S.lim.prov=100;render()}}
  const qa=$("#qart");if(qa){qa.oninput=()=>{S.q.art=qa.value;S.lim.art=100;repintar("#qart")};$("#fart").onchange=e=>{S.filtro.art=e.target.value;render()}}
