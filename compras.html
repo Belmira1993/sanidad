@@ -482,7 +482,7 @@ function pintarNav(){const V=vistas(),VM=V.length>6?V.filter(v=>v.id!=="centros"
  $("#navd").innerHTML=V.map(v=>`<a href="#${v.id}"${S.vista===v.id?' aria-current="page"':""}>${v.t}</a>`).join("");
  $("#navm").innerHTML=VM.map(v=>`<a href="#${v.id}"${S.vista===v.id?' aria-current="page"':""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">${v.ic}</svg>${v.tm||v.t}</a>`).join("")}
 function ir(){if(dlg.open)dlg.close();let h=location.hash.slice(1);if(/^ORD-\d+$/.test(h)){S.abrir=h;history.replaceState(null,"","#inicio");h="inicio"}if(h==="pendientes"){S.verPend=true;history.replaceState(null,"","#inicio");h="inicio"}S.vista=vistas().some(v=>v.id===h)?h:"inicio";pintarNav();render();window.scrollTo(0,0)}
-window.addEventListener("hashchange",ir);
+window.addEventListener("hashchange",()=>{ir();abrirPendiente()});
 
 /* ---------- Datos derivados ---------- */
 let DB;

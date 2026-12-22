@@ -629,7 +629,7 @@ function pintarNav(){const V=vistas();$("#navm").style.gridTemplateColumns=`repe
  $("#navd").innerHTML=V.map(v=>`<a href="#${v.id}"${S.vista===v.id?' aria-current="page"':""}>${v.t}</a>`).join("");
  $("#navm").innerHTML=V.map(v=>`<a href="#${v.id}"${S.vista===v.id?' aria-current="page"':""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">${v.ic}</svg>${v.t}</a>`).join("")}
 function ir(){if(dlg.open)dlg.close();let h=location.hash.slice(1);if(/^MT-\d+$/.test(h)){S.abrir=h;history.replaceState(null,"","#inicio");h="inicio"}S.vista=vistas().some(v=>v.id===h)?h:"inicio";pintarNav();render();window.scrollTo(0,0)}
-window.addEventListener("hashchange",ir);
+window.addEventListener("hashchange",()=>{ir();abrirPendiente()});
 function cargando(...cs){const e=cs.map(c=>DB.error(c)).find(Boolean);if(e&&!cs.every(c=>DB.listo(c)))return`<div class="panel empty">${esc(e.message)} <button class="btn sm" onclick="location.reload()">Reintentar</button> <button class="btn sm" onclick="borrarLocal()">Borrar datos de este equipo</button></div>`;if(cs.every(c=>DB.listo(c))){S.cargIni=0;return""}
  if(!S.cargIni){S.cargIni=Date.now();setTimeout(()=>{try{if(!document.querySelector("dialog[open]"))render()}catch(e){}},20500)}
  if(Date.now()-S.cargIni>20000){const NOM={compras_ordenes:"pedidos",compras_articulos:"artículos",compras_proveedores:"proveedores",compras_config:"centros de costos",compras_cuentas:"cuentas bancarias",compras_pagos:"pagos",compras_evaluaciones:"evaluaciones",compras_historico:"histórico",mant_ordenes:"solicitudes",mant_equipos:"equipos",mant_inventario:"inventario",mant_movs:"movimientos",mant_prestamos:"préstamos",mant_config:"configuración"};
