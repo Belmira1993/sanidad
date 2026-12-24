@@ -327,9 +327,9 @@ nav.mob{grid-template-columns:repeat(4,1fr)}
 @media (max-width:760px){.filtros{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;margin-right:-12px}}
 .inds{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}.inds .chip{font-size:.68rem}
 .card-it .ci-t{display:block;margin-top:4px;font-weight:600;overflow-wrap:anywhere}
-dialog.dlg.ancho{width:min(980px,96vw)}
-dialog.dlg.chico{width:min(460px,94vw);height:auto;max-height:90vh}
-@media (max-width:760px){dialog.dlg.chico{height:auto;border-radius:12px;margin:auto}}
+dialog.dlg.ancho{width:min(980px,96vw)}.it-acc{gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+dialog.dlg.chico{width:min(460px,94vw);height:fit-content;max-height:90vh}
+@media (max-width:760px){dialog.dlg.chico{height:fit-content;border-radius:12px;margin:auto}}
 .dlg-h h3 .chip{vertical-align:middle;margin-left:6px;font-family:var(--font)}
 .o-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;background:var(--surface-2);border-radius:8px;padding:12px}
 .o-info span{display:block;font-size:.78rem;color:var(--ink-2)}.o-info b{overflow-wrap:anywhere}
@@ -637,6 +637,11 @@ const cambioTxt=x=>{const c=x.cambio||{},U=upDe(x),fc=U.fac,u=U.u,P=[];
  if(c.artNuevo&&c.artNuevo!==c.artAnt)P.push(`artículo ${c.artAnt?arts().get(c.artAnt)?.nombre||c.artAnt:x.txt||"—"} → ${arts().get(c.artNuevo)?.nombre||c.artNuevo}`);
  if(c.tipo==="factura"){const ta=(+c.cantAnt||0)*(+c.ant||0)*(1+(+c.ivaAnt||0)/100),tn=(+(c.cantNueva??c.cantAnt)||0)*(+(c.nuevo??c.ant)||0)*(1+(+(c.ivaNuevo??c.ivaAnt)||0)/100);P.push(`total ${peso(ta)} → ${peso(tn)}`);return`ajuste por factura ${c.fac}: ${P.join(" · ")}`}
  return"cambio de "+P.join(" · ")};
+/* Pago por producto (24 dic 2026). El pago se guarda por proveedor (o.pagos[nit]), pero solo cubre los productos que ya tienen soporte.
+   it.pm = se pagó aparte, marcado a mano · it.ap {neto} = recibió el soporte cuando el proveedor ya tenía un pago por ese neto: queda cubierto cuando un pago posterior sube el neto.
+   La misma regla está en index.html (TB.pg) y en la función «avisos». */
+const soporteIt=i=>!!(i.oc||i.fac||i.rem||i.rec);
+const pgIt=(o,i)=>{if(!i.prov)return"";if(i.pm)return"pagado";const p=(o.pagos||{})[i.prov];if(!p?.estado||p.estado==="pend"||!soporteIt(i)||(i.ap&&!(+p.neto>+i.ap.neto)))return"";return p.estado};
 const facSinVer=o=>!o.cierreAnt&&activos(o).some(i=>i.fac&&(i.facTipo||TIPODOC[0])===TIPODOC[0]&&!(o.facs||{})[i.fac]?.ok);
 function estado(o){if(o.anulada)return"anulado";if(o.dev)return"devuelto";const it=activos(o);
  if(o.aprob&&o.aprob.ok===false)return"rechazado";if(!o.aprob?.ok)return"por-aprobar";
@@ -655,19 +660,36 @@ function estado(o){if(o.anulada)return"anulado";if(o.dev)return"devuelto";const 
  if(pagado)return"comprado";
  if(!it.every(i=>i.oc))return"cotizado";
  return it.every(i=>i.fac)?"por-pagar":"soportado"}
-function compraParcial(o,it,cotizado){const st=i=>i.prov?(o.pagos||{})[i.prov]?.estado:"";
+function compraParcial(o,it,cotizado){const st=i=>pgIt(o,i);
  if(!it.some(i=>["pagado","credito","parcial"].includes(st(i)))||it.every(i=>["pagado","credito"].includes(st(i))))return false;
  if(it.some(i=>i.rec?.estado==="nov"&&!i.sol))return false;
  return!(cotizado&&totOrden(o)>=TOPE_GERENCIA&&gerPide(o))}
 function factura(o){const it=activos(o);const n=it.filter(i=>i.fac).length;return!it.length?"":n===it.length?"ok":n?"parcial":"pend"}
-function pago(o){const nits=[...new Set(activos(o).map(i=>i.prov).filter(Boolean))];if(!nits.length)return"";const p=o.pagos||{};
- if(nits.every(n=>p[n]?.estado==="pagado"))return"ok";if(nits.some(n=>p[n]?.estado==="parcial"))return"parcial";if(nits.some(n=>p[n]?.estado==="credito"))return"credito";return nits.some(n=>p[n]?.estado==="pagado")?"parcial":"pend"}
+function pago(o){const E=activos(o).filter(i=>i.prov).map(i=>pgIt(o,i));if(!E.length)return"";
+ if(E.every(x=>x==="pagado"))return"ok";if(E.includes("parcial"))return"parcial";if(E.includes("credito"))return"credito";return E.includes("pagado")?"parcial":"pend"}
 /* Estado de cada artículo (compra parcial: ver qué se pagó, qué está cotizado y qué no se ha gestionado) */
-function estItem(o,it){if(it.anulado)return it.anulado.a?["info","Para después: "+it.anulado.a]:["","Anulado"];
+function estItem(o,it){if(it.anulado)return it.anulado.a?["info",(it.anulado.dev?"Devuelto: ":"Para después: ")+it.anulado.a]:["","Anulado"];
  if(it.rec)return it.rec.estado==="ok"?["ok","Recibido"]:(it.sol?["ok","Novedad resuelta"]:["bad","Llegó con novedad"]);if(it.rem)return["ok","Despachado"];
- const p=it.prov?(o.pagos||{})[it.prov]?.estado:"";if(p==="pagado")return["ok","Pagado"];if(p==="credito")return["ok","A crédito"];if(p==="parcial")return["warn","Abonado"];
+ const p=pgIt(o,it);if(p==="pagado")return["ok","Pagado"];if(p==="credito")return["ok","A crédito"];if(p==="parcial")return["warn","Abonado"];
  if(it.oc)return["info","Con soporte del precio"];if(it.prov&&+it.precio>0)return["info","Cotizado"];if(it.prov||it.cot||+it.precio>0)return["info","En cotización"];return["","Sin gestión"]}
-const movible=(o,it)=>!it.anulado&&!it.rec&&!it.rem&&!it.fac&&it.cambio?.estado!=="pendiente"&&!["pagado","credito","parcial"].includes(it.prov?(o.pagos||{})[it.prov]?.estado:"");
+const movible=(o,it)=>!it.anulado&&!it.rec&&!it.rem&&!it.fac&&it.cambio?.estado!=="pendiente"&&!pgIt(o,it);
+/* Producto que Compras puede devolver o cambiar solo: sin soporte del precio, sin pago, sin candado y sin compra agrupada */
+const EST_PROD=["aprobado","en-cotizacion","cotizado","soportado","por-pagar","compra-parcial","comprado","despachado"];
+const editableIt=(o,it)=>S.gestion&&!o.dev&&EST_PROD.includes(estado(o))&&movible(o,it)&&!it.oc&&!it.grp&&!bloqueado(o,it);
+const cantTxt=c=>`${fmtN(c.ant)} ${c.uAnt||""} → ${fmtN(c.nueva)} ${c.u||""}`;
+const cantReciente=(it,me)=>{const c=(it.cants||[]).at(-1);return c&&c.por!==me&&c.fecha>=masDias(hoy(),-3)?c:null};
+/* El producto recibe el soporte cuando su proveedor ya tiene un pago del lote (registrado o programado): ese pago no lo cubre */
+function apLote(id,ant,n){const EP=estadoPagos();n.items.forEach((it,i)=>{const a=ant.items[i];if(it.anulado||!it.prov||!it.oc||(a&&a.prov===it.prov&&soporteIt(a))||it.ap)return;
+  const p=(ant.pagos||{})[it.prov],e=EP.get(id+"|"+it.prov),L=(e?.lineas||[]).filter(l=>l.x.estado!=="rechazado").map(l=>+l.x.neto||0);
+  if((p?.lote&&["pagado","parcial"].includes(p.estado))||e?.prog)it.ap={neto:Math.max(+p?.neto||0,...L),fecha:hoy()}})}
+/* Lo mismo cuando el pago se marcó a mano: la app no sabe qué cubrió y le pregunta a Compras. false = no guardar */
+async function pagoMano(ant,n){for(const[nit,p]of Object.entries(ant.pagos||{})){if(p.estado!=="pagado"||p.lote||n.pagos?.[nit]?.estado!=="pagado")continue;
+  const nv=n.items.filter((it,i)=>{const a=ant.items[i];return!it.anulado&&it.prov===nit&&it.oc&&!(a&&a.prov===nit&&soporteIt(a))});if(!nv.length)continue;
+  const r=await preguntar("¿Este producto ya se pagó?",`<p style="margin-top:0"><b>${esc(nomProv(nit))}</b> figura pagado a mano en este pedido${p.fecha?" ("+fecha(p.fecha)+")":""}. ¿Ese pago también cubrió <b>${nv.map(i=>esc(artNom(i))).join(", ")}</b>?</p><p class="muted small">Si no se ha pagado, saldrá en «Programar pagos» solo por este valor.</p>`,"No, falta pagarlo","Sí, ya se pagó");
+  if(!r)return false;if(r==="b")continue;
+  for(const it of n.items)if(!it.anulado&&it.prov===nit&&!nv.includes(it)&&soporteIt(it)&&!it.pm)it.pm={...(p.fecha?{fecha:p.fecha}:{}),...(p.comp?{comp:p.comp}:{}),por:ME(),marca:hoy()};
+  delete n.pagos[nit];if(!Object.keys(n.pagos).length)delete n.pagos}
+ return true}
 const chipEst=e=>`<span class="chip ${EST[e][1]}">${EST[e][0]}</span>`;
 const IND={ok:["ok","Sí"],parcial:["warn","Parcial"],pend:["","Pendiente"],credito:["info","Crédito"]};
 const chipInd=(t,v)=>v?`<span class="chip ${IND[v][0]}" title="${t}">${t}: ${IND[v][1]}</span>`:"";
@@ -681,11 +703,12 @@ function pendientes(){const me=ME(),L=[],C=[];
   if(S.rol==="admin"&&activos(o).some(i=>i.cambio?.estado==="pendiente"))L.push([id,activos(o).some(i=>i.cambio?.estado==="pendiente"&&i.cambio.tipo==="factura")?"Aprobar ajuste por factura":activos(o).some(i=>i.cambio?.estado==="pendiente"&&i.cambio.tipo==="solicitud")?"Aprobar cambio en el pedido":"Aprobar cambio de precio"]);
    if(S.gestion)for(const i of activos(o))if(i.ocAjuste&&!i.ocAjuste.hecho)C.push([id,`Ajustar la OC ${i.ocAjuste.oc} en World Office (ajuste por factura ${i.ocAjuste.fac})`]);
   if(S.gestion){if(e==="aprobado")C.push([id,"Cotizar"]);else if(e==="en-cotizacion")C.push([id,"Terminar cotización"]);else if(e==="cotizado")C.push([id,"Registrar soporte del precio (cotización u OC)"]);else if(e==="con-novedad")C.push([id,"Resolver la novedad"]);else if(e==="devuelto"&&o.dev?.rol==="gerencia")C.push([id,"Gerencia lo devolvió: "+String(o.dev.motivo||"").slice(0,60)]);
-   else if(e==="compra-parcial"){const f=activos(o).filter(i=>!["pagado","credito"].includes(i.prov?(o.pagos||{})[i.prov]?.estado:""));if(f.some(i=>!(i.prov&&+i.precio>0)))C.push([id,"Cotizar lo que falta (compra parcial)"]);else if(f.some(i=>!i.oc))C.push([id,"Soporte del precio de lo que falta"])}
+   else if(e==="compra-parcial"){const f=activos(o).filter(i=>!["pagado","credito"].includes(pgIt(o,i)));if(f.some(i=>!(i.prov&&+i.precio>0)))C.push([id,"Cotizar lo que falta (compra parcial)"]);else if(f.some(i=>!i.oc))C.push([id,"Soporte del precio de lo que falta"])}
    if(["soportado","compra-parcial","comprado","despachado","recibido","novedad-resuelta"].includes(e)&&factura(o)!=="ok")C.push([id,"Registrar factura"]);
   else if(["recibido","novedad-resuelta"].includes(e)&&facSinVer(o))C.push([id,"Verificar la factura con el PDF"]);
    }
   if(o.sol===me&&["comprado","compra-parcial","despachado"].includes(e))L.push([id,"Confirmar que llegó"]);
+  if(o.sol===me&&!["cerrado","anulado","rechazado","devuelto"].includes(e))for(const i of activos(o)){const c=cantReciente(i,me);if(c)L.push([id,`Compras cambió la cantidad de ${artNom(i)}: ${cantTxt(c)}`])}
   if(o.sol===me&&e==="rechazado"&&!o.visto)L.push([id,"Fue rechazado: revisa el motivo"]);
   if(o.sol===me&&e==="devuelto")L.push([id,o.dev.rol==="gerencia"?"Gerencia devolvió tu pedido; Compras lo ajusta: "+String(o.dev.motivo||"").slice(0,50):"Te lo devolvieron: "+String(o.dev.motivo||"").slice(0,70)])}
  if(DB.listo(COL.pag))for(const[lid,l]of lotes()){const Ls=l.lineas||[];const prog=new Set(Ls.filter(x=>x.estado==="programado").map(x=>x.nit)).size;
@@ -1046,6 +1069,7 @@ function dlgAgrupar(){const C=new Map(),P=new Map();
    if(!it||grpClave(it)!==k||!agrupable(o0,o0.items[m.i])){saltados.push(m.id);continue}
    it.prov=nit;if(cot)it.cot=cot;if(p>0){it.precio=pUn(p);if(alza)it.alza=alza;else delete it.alza}it.iva=iva;it.grp=g;
    if(sop==="cot"){it.oc=cot;it.ocTipo="cot";it.ocFecha=hoy()}else if(sop==="oc"){it.oc=ocN;delete it.ocTipo;it.ocFecha=hoy()}
+   apLote(m.id,o0,n);
    if(sin3&&it.oc)it.sin3={motivo:sin3,por:ME(),fecha:hoy()};
    await DB.set(COL.ord,m.id,n);hechos.push(m.id)}
   toast(`${g}: ${hechos.length} pedido${hechos.length!==1?"s":""} agrupado${hechos.length!==1?"s":""} (${hechos.join(", ")})${saltados.length?`. No se agruparon ${saltados.join(", ")} porque cambiaron mientras tanto`:""}.`,7000);dlgAgrupar()}));
@@ -1197,6 +1221,19 @@ function pedir(titulo,label){return new Promise(res=>{const d=$("#dlg2");d.inner
 function confirmar(titulo,html,si,no){return new Promise(res=>{const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>${esc(titulo)}</h3></div><div class="dlg-b">${html}</div>
  <div class="dlg-f"><button class="btn" id="cf-no">${esc(no||"Cancelar")}</button><button class="btn pri" id="cf-si">${esc(si||"Aceptar")}</button></div>`;let r=false;
  $("#cf-no").onclick=()=>d.close();$("#cf-si").onclick=()=>{r=true;d.close()};d.onclose=()=>res(r);d.showModal()})}
+/* Pregunta con dos respuestas: "a", "b" o null si se cierra */
+function preguntar(titulo,html,a,b){return new Promise(res=>{const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>${esc(titulo)}</h3><button class="x" aria-label="Cerrar" id="pr-x">×</button></div><div class="dlg-b">${html}</div>
+ <div class="dlg-f"><button class="btn" id="pr-b">${esc(b)}</button><button class="btn pri" id="pr-a">${esc(a)}</button></div>`;let r=null;
+ $("#pr-x").onclick=()=>d.close();$("#pr-a").onclick=()=>{r="a";d.close()};$("#pr-b").onclick=()=>{r="b";d.close()};d.onclose=()=>res(r);d.showModal()})}
+/* Cambiar la cantidad de un producto (Compras, sin OC ni pago) */
+function pedirCantidad(it){return new Promise(res=>{const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>Cambiar cantidad</h3></div><div class="dlg-b"><p style="margin-top:0"><b>${esc(artNom(it))}</b> · hoy: ${fmtN(it.cant)} ${esc(it.u)}</p>
+  <div class="fgrid"><label class="f">Cantidad nueva<input class="inp" id="cc-c" type="number" min="0" step="any" inputmode="decimal" value="${esc(it.cant)}"></label><label class="f">Unidad<input class="inp" id="cc-u" list="cc-ul" value="${esc(it.u||"")}"></label></div><datalist id="cc-ul">${UNIDADES.map(u=>`<option value="${u}">`).join("")}</datalist>
+  <p class="sug small" id="cc-av" hidden>Cambia la unidad: el precio se borra, para que lo escribas por la unidad nueva.</p>
+  <label class="f" style="margin-top:10px">Motivo (lo ve quien pidió)<textarea class="inp" id="cc-m" rows="2" placeholder="Ej.: el proveedor lo vende en presentación de 3.800 ml"></textarea></label></div>
+ <div class="dlg-f"><button class="btn" id="cc-no">Cancelar</button><button class="btn pri" id="cc-si">Cambiar cantidad</button></div>`;let r=null;
+ const u=$("#cc-u"),dif=()=>norm(u.value)!==norm(it.u||"");u.oninput=()=>$("#cc-av").hidden=!(dif()&&+it.precio>0);
+ $("#cc-no").onclick=()=>d.close();$("#cc-si").onclick=()=>{const c=+$("#cc-c").value,m=$("#cc-m").value.trim();if(!(c>0)){toast("Escribe la cantidad nueva.");$("#cc-c").focus();return}if(!u.value.trim()){toast("Escribe la unidad.");u.focus();return}
+  if(c===+it.cant&&!dif()){toast("La cantidad es la misma.");return}if(!m){toast("Escribe el motivo.");$("#cc-m").focus();return}r={c,u:dif()?u.value.trim():it.u,dif:dif(),m};d.close()};d.onclose=()=>res(r);d.showModal();$("#cc-c").select()})}
 /* Último precio pagado del mismo artículo (por unidad de pedido), del pedido más reciente */
 function ultimoPrecio(art,excluir){if(!art)return null;let best=null;
  for(const[oid,x]of ords()){if(oid===excluir||x.anulada)continue;for(const y of activos(x))if(y.art===art&&+y.precio>0&&(!best||x.fecha>best.fecha||(x.fecha===best.fecha&&oid>best.id)))best={id:oid,fecha:x.fecha,precio:+y.precio}}return best}
@@ -1409,6 +1446,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
    ${it.cambio?.estado==="pendiente"?`<span class="chip warn" title="${esc(cambioTxt(it))}">${it.cambio.tipo==="factura"?"Ajuste por factura esperando Gerencia":it.cambio.tipo==="solicitud"?"Cambio esperando Gerencia":"Cambio de precio esperando Gerencia"}</span>`:""}
    ${it.ocAjuste&&!it.ocAjuste.hecho?`<span class="chip warn">Ajustar la OC ${esc(it.ocAjuste.oc)} en World Office</span>${G?`<button type="button" class="linkbtn small" data-ocaj="${i}">Ya ajusté la OC</button>`:""}`:""}
    ${it.alza?`<span class="chip warn" title="Confirmó ${esc(persona(it.alza.por))} el ${fecha(it.alza.fecha)}">Subió ${fmtN(it.alza.pct)} % (${peso(it.alza.ant)} → ${peso(it.alza.nuevo)}) · confirmado</span>`:""}
+   ${(c=>c?`<span class="chip info" title="${esc(c.motivo)}">${esc(persona(c.por))} cambió la cantidad: ${esc(cantTxt(c))} · ${esc(c.motivo)}</span>`:"")((it.cants||[]).at(-1))}
    ${it.recotizar&&!(+it.precio>0)?`<span class="chip info">Por recotizar (antes ${peso(it.recotizar.ant)})</span>`:""}${it.provPend&&!it.prov?`<span class="chip warn">Proveedor por crear: ${esc(it.provPend)}</span>`:""}
    ${nuevoArt?`<span class="chip ${nc>=3?"ok":"warn"}">Artículo nuevo: ${nc}/3 cotizaciones</span>`:""}${it.sin3?`<span class="chip" title="${esc(it.sin3.motivo)}">Comprado sin 3 cotizaciones</span>`:""}
    ${it.cambio?.estado==="pendiente"?`<span class="chip warn">${it.cambio.tipo==="solicitud"?"Por aprobar: "+esc(cambioTxt(it)):`Cambio de precio por aprobar: ${peso(it.cambio.ant)} → ${peso(it.cambio.nuevo)}`} · ${esc(it.cambio.motivo)}</span>`:it.cambio?`<span class="chip ${it.cambio.estado==="aprobado"?"ok":"bad"}">${it.cambio.tipo==="solicitud"?"Cambio":"Cambio de precio"} ${it.cambio.estado} por ${esc(persona(it.cambio.aprobo||""))}</span>`:""}</div>
@@ -1437,6 +1475,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   ${it.recAnt&&!it.rec?`<p class="sug small" style="margin:6px 0 0">Recibido el ${fecha(it.recAnt.fecha)} por ${esc(persona(it.recAnt.por))} con ${fmtN(it.recAnt.cantAnt)} ${esc(it.u)}. Gerencia aprobó ${it.recAnt.fac?"un ajuste por factura "+esc(it.recAnt.fac):"un cambio de cantidad"}: ahora son <b>${fmtN(it.cant)} ${esc(it.u)}</b>. ${dueno?"Confirma de nuevo lo que llegó.":"Falta que quien pidió confirme de nuevo."}</p>`:""}
   ${it.rec?`<p class="small muted" style="margin:6px 0 0">Recepción ${fecha(it.rec.fecha)} por ${esc(persona(it.rec.por))}${it.rec.estado==="nov"?`: <b style="color:var(--bad)">${esc(it.rec.nota||"")}</b>`:": completo."}</p>`:""}
   ${dueno&&!it.anulado&&!it.rec&&it.oc?`<div class="row" style="margin-top:8px"><button class="btn sm" data-rec="${i}" data-v="ok">Llegó completo</button><button class="btn sm danger" data-rec="${i}" data-v="nov">Llegó con novedad</button></div>`:""}
+  ${editableIt(o,it)?`<div class="row it-acc">${o.sol&&activos(o).length>1?`<button type="button" class="btn sm" data-devit="${i}" title="Pasa a un pedido aparte para que ${esc(quien(o))} lo corrija; el resto sigue igual">Devolver este producto</button>`:""}<button type="button" class="btn sm" data-cantit="${i}">Cambiar cantidad</button></div>`:""}
   ${(G||puedeEditarPedido)&&!it.anulado&&!it.oc&&activos(o).length>1?`<button class="linkbtn small" data-anit="${i}">Quitar este artículo</button>`:""}</div></div>`};
  const acciones=[];
  if(ger&&(o.items||[]).some(x=>x.cambio?.estado==="pendiente"))acciones.push((o.items||[]).map((x,i)=>x.cambio?.estado==="pendiente"?`<div class="cambio-ap"><span><b>${esc(artNom(x))}</b>: ${esc(cambioTxt(x))} (${esc(persona(x.cambio.por))}: ${esc(x.cambio.motivo)})</span><button class="btn pri sm" data-cap="${i}" data-v="1">Aprobar cambio</button><button class="btn danger sm" data-cap="${i}" data-v="0">No aprobar</button></div>`:"").join(""));
@@ -1458,8 +1497,8 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   ${o.nota?`<p class="o-nota">${esc(o.nota)}</p>`:""}${o.aprob?.motivo?`<p class="sug">Motivo del rechazo: ${esc(o.aprob.motivo)}</p>`:""}${o.ger?.ok===false&&o.ger.motivo?`<p class="sug">Gasto no aprobado por Gerencia: ${esc(o.ger.motivo)}</p>`:""}${sinProv.length&&G?`<p class="sug">Falta elegir el proveedor en el artículo ${sinProv.join(", ")}. Mientras no esté, el pedido no avanza y no aparece el pago por proveedor.</p>`:""}${o.anulada?`<p class="sug">Anulado por ${esc(persona(o.anulada.por))}: ${esc(o.anulada.motivo||"")}</p>`:""}
   ${o.dev?`<div class="sug"><b>Devuelto por ${esc(persona(o.dev.por))} el ${fecha(o.dev.fecha)}${o.dev.rol==="jefe"?" (jefe)":o.dev.rol==="gerencia"?" (Gerencia)":" (Compras)"}:</b> ${esc(o.dev.motivo)}<br><span class="small">${o.dev.rol==="gerencia"?(G||ger?"Ajusta este pedido (proveedor, precio, cotización o cantidades), pulsa <b>Guardar</b> y luego <b>Responder y reenviar a Gerencia</b>.":"Compras lo está ajustando para volver a Gerencia."):dueno?"Corrige o completa la información y pulsa <b>Corregir y reenviar</b>.":"Espera a que "+esc(quien(o))+" lo corrija y lo reenvíe."}</span></div>`:""}
   ${(o.devs||[]).length?`<details class="mas"><summary>Devoluciones anteriores (${o.devs.length})</summary><ul class="small" style="margin:6px 0;padding-left:18px">${o.devs.map(d=>`<li><b>${fecha(d.fecha)}</b> · ${esc(persona(d.por))}: ${esc(d.motivo)}${d.resp?`<br>Respuesta (${fecha(d.resp.fecha)}): ${esc(d.resp.txt||"")}`:""}</li>`).join("")}</ul></details>`:""}
-  ${o.de?`<div class="sug">Viene de <button type="button" class="linkbtn" data-ir="${esc(o.de.ord)}">${esc(o.de.ord)}</button>: se dejó para después el ${fecha(o.de.fecha)} por ${esc(persona(o.de.por))}. Motivo: ${esc(o.de.motivo||"")}</div>`:""}
-  ${(o.partes||[]).length?`<div class="sug">Parte de este pedido se compra después en ${o.partes.map(p=>{const h=ords().get(p.ord);return`<button type="button" class="linkbtn" data-ir="${esc(p.ord)}">${esc(p.ord)}</button>${h?" ("+EST[estado(h)][0].toLowerCase()+")":""}`}).join(", ")}.</div>`:""}
+  ${o.de?`<div class="sug">Viene de <button type="button" class="linkbtn" data-ir="${esc(o.de.ord)}">${esc(o.de.ord)}</button>: ${o.de.dev?"se devolvió":"se dejó para después"} el ${fecha(o.de.fecha)} por ${esc(persona(o.de.por))}. Motivo: ${esc(o.de.motivo||"")}</div>`:""}
+  ${(o.partes||[]).length?`<div class="sug">Parte de este pedido pasó a ${o.partes.map(p=>{const h=ords().get(p.ord);return`<button type="button" class="linkbtn" data-ir="${esc(p.ord)}">${esc(p.ord)}</button>${h?" ("+EST[estado(h)][0].toLowerCase()+")":""}`}).join(", ")}.</div>`:""}
   ${acciones.length?`<div class="o-acc">${acciones.join("")}</div>`:""}
   <div id="div-p"></div>
   <h4 class="sec">Artículos</h4>${avance?`<p class="small muted" style="margin:-4px 0 8px">Avance: ${avance}</p>`:""}
@@ -1470,6 +1509,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
    return`<div class="pago"><div class="pago-t"><b>${esc(provs().get(n)?.nombre||n)}</b><span class="muted small">${peso(sub)} con IVA${p.abonado?` · pagado ${peso(p.abonado)}${p.neto&&p.neto-p.abonado>0?" · saldo "+peso(p.neto-p.abonado):""}${p.lote?" ("+esc(p.lote)+")":""}`:""}${ctas().get(n)?" · cuenta "+esc(ctas().get(n).numero)+(ctas().get(n).banco?" "+esc(ctas().get(n).banco):""):""}</span>${G&&gruposProv(o,n).length<2&&activos(o).filter(i=>i.prov===n).every(i=>+i.precio>0)?`<button type="button" class="btn sm" data-docp="${n}">Orden de pedido al proveedor</button>`:""}</div>
    ${(gp=>activos(o).filter(i=>i.prov===n).length>1||gp.length>1?`<div class="pv-des">${gp.map((g,gi)=>`<div class="pv-g"><div class="pv-gt"><b>${esc(g.k)}</b><span class="muted small">${peso(g.sub)} con IVA</span>${G&&gp.length>1&&g.its.every(i=>+i.precio>0)?`<button type="button" class="btn sm" data-docp="${n}" data-g="${gi}">Orden de pedido</button>`:""}</div>
     ${g.its.map(it=>`<div class="pv-i"><span>${esc(artNom(it))} · ${fmtN(it.cant)} ${esc(it.u||"")}</span><span class="muted small">${+it.precio>0?peso(totItem(it)):"sin precio"} · ${esc(estItem(o,it)[1].toLowerCase())}</span></div>`).join("")}</div>`).join("")}</div>`:"")(gruposProv(o,n))}
+   ${(X=>{const c=X.filter(i=>pgIt(o,i)),f=X.filter(i=>!pgIt(o,i)),l=y=>y.map(i=>esc(artNom(i))).join(", ");return c.length&&f.length?`<p class="sug small" style="margin:6px 0">El pago cubre: <b>${l(c)}</b>. Falta pagar: <b>${l(f)}</b>.</p>`:""})(activos(o).filter(i=>i.prov===n))}
    ${G||fl?`<div class="fgrid fl-b"><label class="f">Flete (sin IVA)<input class="inp" type="number" min="0" step="any" data-fl="${n}" data-k="v" value="${fl?.v||""}" placeholder="Si la cotización trae flete aparte"${!G||fleteBloq(o)?" disabled":""}></label>
     <label class="f">IVA del flete<select class="inp" data-fl="${n}" data-k="iva"${!G||fleteBloq(o)?" disabled":""}>${[0,19].map(v=>`<option value="${v}"${+(fl?.iva||0)===v?" selected":""}>${v} %</option>`).join("")}</select></label>
     <span class="muted small" style="align-self:end">${fleteBloq(o)?"Gerencia ya aprobó este pedido: para cambiar el flete se necesita a Gerencia. ":""}El flete se paga a este proveedor, se suma al total del pedido y cuenta para el tope de Gerencia.</span></div>`:""}
@@ -1508,7 +1548,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
     const k=await DB.siguiente(),nid="ORD-"+String(k).padStart(4,"0"),f=hoy(),nu=JSON.parse(JSON.stringify(b));
     for(const q of["pagos","ger","dev","devs","partes","visto","anulada","hist"])delete nu[q];
     nu.n=k;nu.items=sel.map(i=>{const c=JSON.parse(JSON.stringify(b.items[i]));for(const q of["rem","rec","fac","facTipo","sol"])delete c[q];
-     if(i in qd){for(const q of["precio","iva","cot","oc","ocTipo","prov","provPend","emp","cambio","cots","parte"])delete c[q];c.cant=qd[i];c.deParte={ord:id,cant:+b.items[i].cant}}return c});nu.de={ord:id,por:me,fecha:f,motivo:mot};
+     if(i in qd){for(const q of["precio","iva","cot","oc","ocTipo","prov","provPend","emp","cambio","cots","parte"])delete c[q];c.cant=qd[i];c.deParte={ord:id,cant:+b.items[i].cant}}delete c.ap;delete c.pm;return c});nu.de={ord:id,por:me,fecha:f,motivo:mot};
     await DB.insert(COL.ord,nid,nu);
     for(const i of sel){if(i in qd){const x=b.items[i],antes=+x.cant;x.cant=+(antes-qd[i]).toFixed(6);x.parte={a:nid,cant:qd[i],antes,por:me,fecha:f,motivo:mot}}else b.items[i].anulado={por:me,fecha:f,motivo:"Para después: "+mot,a:nid}}b.partes=[...(b.partes||[]),{ord:nid,por:me,fecha:f,motivo:mot}];
     await DB.set(COL.ord,id,b);toast(`Listo: ${sel.length} artículo${sel.length>1?"s pasaron":" pasó"} a ${nid}${Object.keys(qd).length?` (${Object.keys(qd).length} en parte)`:""}.`,5000);dlg.close();render()})}};
@@ -1521,6 +1561,22 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
   guardando(ev.target,()=>guardar(n=>{n.devs=[...(n.devs||[]),{...n.dev,resp:{fecha:hoy(),txt:r,por:me}}];delete n.dev},"Pedido reenviado a Gerencia."))};
  dlg.querySelectorAll("[data-rec]").forEach(b=>b.onclick=async()=>{const i=+b.dataset.rec,ok=b.dataset.v==="ok";let nota="";if(!ok){nota=await pedir("Llegó con novedad","¿Qué pasó? Faltó cantidad, llegó dañado, otro producto…");if(!nota)return}
   guardando(b,()=>guardar(n=>{n.items[i].rec={estado:ok?"ok":"nov",fecha:hoy(),por:me};if(nota)n.items[i].rec.nota=nota},ok?"Recepción confirmada.":"Novedad registrada; Compras la verá en sus pendientes."))});
+ const sinGuardar=()=>{if(!dlg._ord?.toc)return false;toast("Tienes cambios sin guardar en este pedido. Pulsa Guardar primero y vuelve a intentarlo.",5000);return true};
+ const avisarSol=(tit,txt,wtxt)=>{if(!o.sol||o.sol===me)return;abrir(tit,`<p style="margin-top:0">${txt}</p><p class="muted small">Si quieres, avísale también por WhatsApp:</p><a class="btn pri" href="${wa(wtxt)}" target="_blank" rel="noopener">Avisar por WhatsApp</a>`,'<button class="btn" data-cerrar>Listo</button>')};
+ /* Devolver un solo producto: pasa a un pedido enlazado, ya devuelto a quien pidió, sin precio (cambia con la corrección). El resto sigue igual */
+ dlg.querySelectorAll("[data-devit]").forEach(b=>b.onclick=async()=>{if(sinGuardar())return;const i=+b.dataset.devit,nom=artNom(o.items[i]),m=await pedir("Devolver "+nom,"¿Qué debe corregir? (lo verá "+quien(o)+")");if(!m)return;let nid="";
+  await guardando(b,async()=>{const x=await DB.fresco(COL.ord,id)||o0;if(JSON.stringify(x)!==JSON.stringify(o0)||!editableIt(x,x.items[i])||activos(x).length<2){toast("El pedido cambió mientras lo tenías abierto. Se recargó: revisa y vuelve a intentar.",6000);dlgOrden(id);return}
+   const f=hoy(),n=JSON.parse(JSON.stringify(x)),nu=JSON.parse(JSON.stringify(x)),c=nu.items[i],k=await DB.siguiente();nid="ORD-"+String(k).padStart(4,"0");
+   for(const q of["pagos","ger","gerHist","dev","devs","partes","visto","anulada","hist","facs","fletes"])delete nu[q];
+   for(const q of["precio","emp","cot","cots","cambio","alza","recotizar","sin3","ap","pm","cants","parte","sol"])delete c[q];
+   nu.n=k;nu.items=[c];nu.de={ord:id,por:me,fecha:f,motivo:m,dev:true};nu.dev={por:me,rol:"compras",fecha:f,motivo:m};
+   await DB.insert(COL.ord,nid,nu);
+   n.items[i].anulado={por:me,fecha:f,motivo:"Devuelto a quien pidió: "+m,a:nid,dev:true};n.partes=[...(n.partes||[]),{ord:nid,por:me,fecha:f,motivo:m}];
+   await DB.set(COL.ord,id,n);toast(`${nom} pasó a ${nid}, devuelto a ${quien(o)}.`,5000);dlg.close();render()});
+  if(nid)avisarSol(`${nom} devuelto`,`Quedó en el pedido <b>${nid}</b>, devuelto a <b>${esc(quien(o))}</b>: ${esc(m)}. El resto de ${id} sigue igual. Le llega el aviso en la app.`,`Hola, te devolví ${nom} del pedido ${id}: ${m}. Corrígelo y reenvíalo aquí: ${enlace(nid)}`)});
+ dlg.querySelectorAll("[data-cantit]").forEach(b=>b.onclick=async()=>{if(sinGuardar())return;const i=+b.dataset.cantit,it=o.items[i],r=await pedirCantidad(it);if(!r)return;const c={ant:+it.cant,uAnt:it.u||"",nueva:r.c,u:r.u,motivo:r.m,por:me,fecha:hoy()};let ok=false;
+  await guardando(b,()=>guardar(n=>{const x=n.items[i];x.cant=r.c;x.u=r.u;if(r.dif)for(const q of["precio","emp","alza"])delete x[q];x.cants=[...(x.cants||[]),c];ok=true},"Cantidad cambiada."));
+  if(ok&&ords().get(id)?.items[i].cant===r.c)avisarSol("Cantidad cambiada",`<b>${esc(artNom(it))}</b>: ${esc(cantTxt(c))}. ${esc(quien(o))} lo ve en sus pendientes durante 3 días.`,`Hola, cambié la cantidad de ${artNom(it)} en el pedido ${id}: ${cantTxt(c)}. Motivo: ${r.m}. ${enlace(id)}`)});
  dlg.querySelectorAll("[data-anit]").forEach(b=>b.onclick=async()=>{if(await pedir("Quitar artículo","Motivo para quitarlo del pedido"))guardando(b,()=>guardar(n=>{n.items[+b.dataset.anit].anulado={por:me,fecha:hoy()}},"Artículo quitado."))});
  if($("#o-dev"))$("#o-dev").onclick=async ev=>{const m=await pedir("Devolver a quien pidió","¿Qué falta o qué debe aclarar? (lo verá "+quien(o)+")");if(!m)return;
   await guardando(ev.target,()=>guardar(n=>{if(n.dev?.rol==="gerencia")n.devs=[...(n.devs||[]),{...n.dev,resp:{fecha:hoy(),txt:"Compras lo devolvió a quien pidió: "+m,por:me}}];n.dev={por:me,rol:G?"compras":"jefe",fecha:hoy(),motivo:m}},"Pedido devuelto."));
@@ -1570,6 +1626,7 @@ async function dlgOrden(id){const o0=ords().get(id);if(!o0)return;const o=JSON.p
     for(const k of Object.keys(FP))if(!n.items.some(it=>!it.anulado&&it.prov===k))delete FP[k];if(Object.keys(FP).length)n.fp=FP;else delete n.fp}
   const P={...(n.pagos||{})};dlg.querySelectorAll("[data-pago]").forEach(x=>{const nit=x.dataset.pago;P[nit]=P[nit]||{};if(x.value)P[nit][x.dataset.k]=x.value;else delete P[nit][x.dataset.k]});
   for(const k of Object.keys(P))if(!P[k].estado||P[k].estado==="pend"&&!P[k].comp&&!P[k].fecha)delete P[k];if(Object.keys(P).length)n.pagos=P;else delete n.pagos;
+  if(!await pagoMano(o0,n))return false;apLote(id,o0,n);
   /* Fletes: lo escrito en pantalla, más lo que se pasó desde la cotización o la factura */
   if(dlg.querySelector("[data-fl]:not([disabled])")||Object.keys(flPend).length){const F={...(n.fletes||{})};
    dlg.querySelectorAll("[data-fl]:not([disabled])").forEach(x=>{const nit=x.dataset.fl;F[nit]=F[nit]||{};if(x.dataset.k==="v"){const v=+String(x.value||"").replace(",",".");if(v>0)F[nit].v=Math.round(v*100)/100;else delete F[nit].v}else F[nit].iva=+x.value||0});
@@ -1786,12 +1843,12 @@ function sugerirConcepto(it,excluir){let best=null;const rank=(y,o)=>y.art&&it.a
  const p=it.prov?provs().get(it.prov):null,c=p&&ciiuConcepto(p.actividad);if(c)return c;if(it.art&&arts().get(it.art)?.ret)return[arts().get(it.art).ret,"el catálogo del artículo"];return["compras","valor por defecto"]}
 const conceptoDe=(it,oid)=>it.ret||sugerirConcepto(it,oid)[0];
 /* Liquidación por pedido y proveedor: agrupa por concepto, compara con la base mínima y aplica tarifa según declarante */
-function liquidar(o,nit,opt={},oid){const cfg=retCfg(),p=provs().get(nit)||{},its=activos(o).filter(i=>i.prov===nit);
+function liquidar(o,nit,opt={},oid){const cfg=retCfg(),p=provs().get(nit)||{},its=opt.its||activos(o).filter(i=>i.prov===nit&&!i.pm);
  const decl=p.declarante!=="no",exento=p.autorret==="si"||p.simple==="si",G=new Map();let sub=0,iva=0;
  /* Compra agrupada: la base de retención se mide con todo el grupo (es una sola factura del proveedor) */
  const GG=new Map();for(const g of new Set(its.map(i=>i.grp).filter(Boolean)))for(const r of grpDe(g))if(!r.fuera&&r.it.prov===nit&&r.id!==oid){const k=conceptoDe(r.it,r.id);GG.set(k,(GG.get(k)||0)+(+r.it.cant||0)*(+r.it.precio||0))}
  for(const i of its){const s=(+i.cant||0)*(+i.precio||0);sub+=s;iva+=s*(+i.iva||0)/100;const k=conceptoDe(i,oid);G.set(k,(G.get(k)||0)+s)}
- const fl=fleteDe(o,nit);if(fl){sub+=fl.v;iva+=fl.v*fl.iva/100;G.set("carga",(G.get("carga")||0)+fl.v)}
+ const fl=activos(o).some(i=>i.prov===nit&&i.pm)?null:fleteDe(o,nit);if(fl){sub+=fl.v;iva+=fl.v*fl.iva/100;G.set("carga",(G.get("carga")||0)+fl.v)}
  let rf=0;const det=[];for(const[k,s]of G){const c=cfg.conceptos.find(x=>x.id===k)||cfg.conceptos[0],base=baseRet(c,cfg.uvt),aplica=!exento&&(s+(GG.get(k)||0))>=base&&(c.d||c.nd),t=decl?c.d:c.nd,v=aplica?Math.round(s*t/100):0;rf+=v;det.push({k,n:c.n,s,base,t,v,aplica})}
  const riva=opt.riva?Math.round(iva*(+cfg.riva||0)/100):0,rica=opt.rica&&cfg.rica?Math.round(sub*cfg.rica/1000):0,total=Math.round(sub+iva);
  const avisos=[];if(exento)avisos.push(p.autorret==="si"?"Autorretenedor: sin retención en la fuente":"Régimen simple: sin retención en la fuente");
@@ -1819,10 +1876,11 @@ function listosPago(){const EP=estadoPagos(),L=[];const hoyD=hoy();
  for(const[id,o]of ords()){const e=estado(o);if(["anulado","rechazado","por-aprobar"].includes(e))continue;
   /* Con el total en $1.000.000 o más solo salen los proveedores que Gerencia ya aprobó (o que ya empezaron a pagarse); lo agregado después sale mientras sume menos de $1.000.000 sobre lo aprobado */
   const tope=totOrden(o)>=TOPE_GERENCIA;
-  for(const nit of [...new Set(activos(o).map(i=>i.prov).filter(Boolean))]){const its=activos(o).filter(i=>i.prov===nit);if(!its.length||!its.every(i=>i.oc))continue;if(its.some(i=>i.cambio?.estado==="pendiente"))continue;
-   const fp=fpDe(o,nit);if(fp.t==="credito"&&!its.every(i=>i.fac))continue;
+  for(const nit of [...new Set(activos(o).map(i=>i.prov).filter(Boolean))]){const fp=fpDe(o,nit);
+   /* Por producto: sale lo que ya tiene soporte (a crédito, lo que ya tiene factura); lo demás no lo frena */
+   const its=activos(o).filter(i=>i.prov===nit&&i.oc&&!i.pm&&(fp.t!=="credito"||i.fac));if(!its.length)continue;if(its.some(i=>i.cambio?.estado==="pendiente"))continue;
    const pg=(o.pagos||{})[nit]||{},ep=EP.get(id+"|"+nit);if(pg.estado==="pagado"&&!ep)continue;if(ep?.prog)continue;if(tope&&!pg.estado&&!ep?.pagado&&!(o.ger?.ok&&(!gerPide(o)||!o.ger.its||its.every(i=>o.ger.its.includes(o.items.indexOf(i))))))continue;
-   const key=id+"|"+nit,op=S.pg.opt.get(key)||{},lq=liquidar(o,nit,op,id),neto=ep?.ajuste??lq.neto,pagado=ep?.pagado||0,saldo=Math.round(neto-pagado);if(saldo<=0)continue;
+   const key=id+"|"+nit,op={...(S.pg.opt.get(key)||{}),its},lq=liquidar(o,nit,op,id),nv=its.filter(i=>i.ap&&!pgIt(o,i)),neto=ep?.ajuste!=null?ep.ajuste+(nv.length?lq.neto-liquidar(o,nit,{...op,its:its.filter(i=>!nv.includes(i))},id).neto:0):lq.neto,pagado=ep?.pagado||0,saldo=Math.round(neto-pagado);if(saldo<=0)continue;
    const f0=its.map(i=>i.ocFecha).filter(Boolean).sort()[0]||o.fecha,dias=Math.round((Date.parse(hoyD)-Date.parse(f0))/864e5);
    const fFac=fp.t==="credito"?its.map(i=>(o.facs||{})[i.fac]?.fecha||(o.facs||{})[i.fac]?.ver).filter(Boolean).sort()[0]:null;
    const vence=pg.estado==="credito"&&pg.fecha?pg.fecha:(fp.t==="credito"&&fFac?masDias(fFac,fp.d):null),venc=vence?Math.round((Date.parse(vence)-Date.parse(hoyD))/864e5):null;
@@ -1867,9 +1925,9 @@ function vPagos(){const w=cargando(COL.ord,COL.prov,COL.art,COL.cfg,COL.pag,...(
  h+=LS.length?LS.map(([lid,l])=>loteHTML(lid,l)).join(""):'<div class="panel"><p class="muted">Aún no hay lotes de pago enviados.</p></div>';
  return h}
 /* Qué se compró a un proveedor en un pedido (para Pagos): "Artículo (cant u) · …" */
-const queCompro=(id,nit,max=3)=>{const o=ords().get(id);if(!o)return"";const L=activos(o).filter(i=>i.prov===nit).map(i=>`${artNom(i)} (${fmtN(i.cant)} ${i.u||""})`.replace(" )",")"));
+const queCompro=(id,nit,max=3)=>{const o=ords().get(id);if(!o)return"";const L=activos(o).filter(i=>i.prov===nit&&soporteIt(i)&&!i.pm).map(i=>`${artNom(i)} (${fmtN(i.cant)} ${i.u||""})`.replace(" )",")"));
  return L.length?esc(L.slice(0,max).join(" · "))+(L.length>max?` <span class="muted">+${L.length-max} más</span>`:""):""};
-const queComproTxt=(id,nit)=>{const o=ords().get(id);return o?activos(o).filter(i=>i.prov===nit).map(i=>`${artNom(i)} (${fmtN(i.cant)} ${i.u||""})`.replace(" )",")")).join(" · "):""};
+const queComproTxt=(id,nit)=>{const o=ords().get(id);return o?activos(o).filter(i=>i.prov===nit&&soporteIt(i)&&!i.pm).map(i=>`${artNom(i)} (${fmtN(i.cant)} ${i.u||""})`.replace(" )",")")).join(" · "):""};
 const ordLink=id=>`<a href="#" class="ord-l" data-vord="${esc(id)}">${esc(id)}</a>`;
 /* Lo que se transfiere en un lote (sin el saldo a favor que se cruza) */
 const totTransf=l=>(l.lineas||[]).filter(x=>x.estado!=="rechazado").reduce((a,x)=>a+(+x.valor||0)-Math.min(+x.cruce?.valor||0,+x.valor||0),0);
@@ -1950,7 +2008,7 @@ async function exportarPedido(id,o){const X=await cargarXLSX(),e=estado(o);
   ...(o.ger?[["Gerencia",(o.ger.ok?"Aprobó":"No aprobó")+(o.ger.fecha?" el "+fecha(o.ger.fecha):"")]]:[]),["Total con IVA",Math.round(totOrden(o))],
   ...(o.nota?[["Observaciones",o.nota]]:[]),...(o.de?[["Viene de",o.de.ord+" · "+(o.de.motivo||"")]]:[]),...((o.partes||[]).length?[["Resto en",o.partes.map(p=>p.ord).join(", ")]]:[]),[],
   ["N.º","Artículo","Nota","Cantidad","Unidad","Proveedor","NIT","Cotización","Soporte del precio","Precio sin IVA","IVA %","Total con IVA","Estado del artículo","Remisión","Factura","Pago del proveedor"]];
- (o.items||[]).forEach((it,i)=>{const pg=it.prov?(o.pagos||{})[it.prov]:null;
+ (o.items||[]).forEach((it,i)=>{const eg=pgIt(o,it),pg=it.pm?{...it.pm,estado:"pagado"}:it.prov&&(o.pagos||{})[it.prov]?(eg?o.pagos[it.prov]:{estado:"pend"}):null;
   data.push([i+1,artNom(it),it.nota||"",+it.cant||0,it.u||"",it.prov?(provs().get(it.prov)?.nombre||it.prov):"",it.prov||"",it.cot||"",docCompra(it),+it.precio||"",it.prov?(+it.iva||0):"",it.anulado||!(+it.precio>0)?"":Math.round(totItem(it)),estItem(o,it)[1],it.rem||"",it.fac?(it.facTipo||"Factura")+" "+it.fac:"",
    pg?({pagado:"Pagado",credito:"A crédito",parcial:"Abonado"}[pg.estado]||"Pendiente")+(pg.comp?" · "+pg.comp:"")+(pg.fecha?" · "+fecha(pg.fecha):""):""])});
  for(const n of fleteNits(o)){const f=fleteDe(o,n);data.push(["Flete","Flete"+(f.cot?" (cotización "+f.cot+")":""),"",1,"Servicio",provs().get(n)?.nombre||n,n,f.cot||"","",f.v,f.iva,Math.round(f.v*(1+f.iva/100)),"","","",""])}

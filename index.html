@@ -380,7 +380,7 @@ function sv(tag,a,...kids){const e=document.createElementNS(SVGNS,tag);if(a)for(
 const MODS={
  tablero:{n:"Dashboard",d:"Lo más importante de Sanidad y Compras: lo bueno, lo que preocupa e indicadores.",ic:"M4 20V11|M10 20V5|M16 20v-6|M21 20H3"},
  sanidad:{n:"Sanidad",d:"Agua y clima, eventos sanitarios, lotes y alertas de las fincas.",ic:"M3 12c3-4 7-5 11-3l4-3v12l-4-3c-4 2-8 1-11-3z|M8 11h.01"},
- compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261222e"},
+ compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261224a"},
  mantenimiento:{n:"Mantenimiento",d:"Solicitudes, cronograma preventivo, equipos e inventario.",ic:"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z",url:"mantenimiento.html?v=20261222b"}};
 const ROLN={admin:"Administrador",registro:"Registro",lector:"Consulta",solicitante:"Solicita",aprobador:"Solicita y aprueba",compras:"Gestión de compras",tecnico:"Técnico",jefe:"Jefe de mantenimiento",director:"Dirección"};
 function modulosDe(u){const am=u?.app_metadata||{};const m=am.modulos&&typeof am.modulos==="object"?{...am.modulos}:{sanidad:am.rol||"registro"};
@@ -1676,12 +1676,14 @@ const TB={
  fl:o=>Object.entries(o.fletes||{}).reduce((s,[n,f])=>TB.act(o).some(i=>i.prov===n)&&+f.v>0?s+f.v*(1+(+f.iva||0)/100):s,0),
  estado(o){if(o.anulada)return"anulado";if(o.dev)return"devuelto";const it=TB.act(o);if(o.aprob&&o.aprob.ok===false)return"rechazado";if(!o.aprob?.ok)return"por-aprobar";if(!it.length)return"anulado";
   if(it.every(i=>i.rec)){if(it.some(i=>i.rec.estado==="nov"&&!i.sol))return"con-novedad";return it.every(i=>i.fac)&&!TB.sinVer(o)?"cerrado":"recibido"}
-  {const st=i=>i.prov?(o.pagos||{})[i.prov]?.estado:"",cz=it.every(i=>i.prov&&+i.precio>0);
+  {const st=i=>TB.pg(o,i),cz=it.every(i=>i.prov&&+i.precio>0);
    if(it.some(i=>["pagado","credito","parcial"].includes(st(i)))&&!it.every(i=>["pagado","credito"].includes(st(i)))&&!it.some(i=>i.rec?.estado==="nov"&&!i.sol)&&!(cz&&it.reduce((s,i)=>s+TB.tot(i),0)+TB.fl(o)>=1e6&&(!o.ger?.ok||(o.ger.monto!=null&&it.reduce((s,i)=>s+TB.tot(i),0)+TB.fl(o)-o.ger.monto>=1e6))))return"compra-parcial"}
   if(!it.every(i=>i.prov&&+i.precio>0))return"cotizando";const t=it.reduce((s,i)=>s+TB.tot(i),0)+TB.fl(o);
   const pagado=TB.pagado(o);if(t>=1e6&&!pagado){if(o.ger?.ok===false)return"rechazado";if(!o.ger?.ok||(o.ger.monto!=null&&t-o.ger.monto>=1e6))return"por-aprobar-gerencia"}
   if(it.some(i=>i.rec?.estado==="nov"&&!i.sol))return"con-novedad";if(pagado||it.some(i=>i.rem||i.rec))return"comprado";if(!it.every(i=>i.oc))return"por-soporte";return"por-pagar"},
- pagado(o){const n=[...new Set(TB.act(o).map(i=>i.prov).filter(Boolean))],p=o.pagos||{};return!!n.length&&(n.every(x=>p[x]?.estado==="pagado")||n.some(x=>p[x]?.estado==="credito"))},
+ /* Pago por producto (24 dic 2026): misma regla que pgIt en compras.html */
+ pg(o,i){if(!i.prov)return"";if(i.pm)return"pagado";const p=(o.pagos||{})[i.prov];if(!p?.estado||p.estado==="pend"||!(i.oc||i.fac||i.rem||i.rec)||(i.ap&&!(+p.neto>+i.ap.neto)))return"";return p.estado},
+ pagado(o){const E=TB.act(o).filter(i=>i.prov).map(i=>TB.pg(o,i));return!!E.length&&(E.every(x=>x==="pagado")||E.includes("credito"))},
  fPago(o,nit){const p=(o.pagos||{})[nit];return p&&["pagado","parcial"].includes(p.estado)?p.fecha:null},
  peso:n=>"$"+fmtN(Math.round(n||0)),
  millones:n=>Math.abs(n)>=1e6?"$"+fmtN(n/1e6,1)+" M":"$"+fmtN(Math.round(n||0)),
@@ -1714,7 +1716,7 @@ function tbCompras(hoyD,P){const C=S.C,dIn=(f,a,b)=>{const d=dn(f);return d!=nul
   if(e==="por-aprobar")R.porAprob.push({id,dias:hoyD-dn(o.fecha)});if(e==="por-aprobar-gerencia")R.porGer++;
   if(e==="cotizando")R.cotiz++;
   /* Compra parcial: se compró una parte y el resto sigue pendiente; días desde el primer pago */
-  if(e==="compra-parcial"){const fs=it.map(i=>i.prov?TB.fPago(o,i.prov):null).filter(Boolean).map(dn);R.parcial.push({id,dias:fs.length?hoyD-Math.min(...fs):null})}
+  if(e==="compra-parcial"){const fs=it.map(i=>i.pm?i.pm.fecha:TB.pg(o,i)?TB.fPago(o,i.prov):null).filter(Boolean).map(dn);R.parcial.push({id,dias:fs.length?hoyD-Math.min(...fs):null})}
   if(e==="con-novedad")R.nov++;
   if(["por-pagar","compra-parcial","comprado","recibido","con-novedad"].includes(e)&&it.some(i=>i.oc&&!i.fac))R.sinFac++;
   for(const i of it){const t=TB.tot(i);
@@ -1726,7 +1728,7 @@ function tbCompras(hoyD,P){const C=S.C,dIn=(f,a,b)=>{const d=dn(f);return d!=nul
    if(i.alza){if(dIn(i.alza.fecha,a0,hoyD))R.alzas.push({id,i,o});if(dn(i.alza.fecha)>hoyD-90)R.alzas90++}
    if(i.cambio?.estado==="pendiente")R.cambios++}
   const nits=[...new Set(it.filter(i=>i.oc&&i.prov).map(i=>i.prov))];
-  for(const n of nits){const pg=(o.pagos||{})[n]||{};if(pg.estado==="pagado")continue;const sub=it.filter(i=>i.prov===n).reduce((s,i)=>s+TB.tot(i),0);R.pagoPend+=sub;
+  for(const n of nits){const pg=(o.pagos||{})[n]||{};const deb=it.filter(i=>i.prov===n&&TB.pg(o,i)!=="pagado");if(!deb.length)continue;const sub=deb.reduce((s,i)=>s+TB.tot(i),0);R.pagoPend+=sub;
    if(pg.fecha&&dn(pg.fecha)<hoyD)R.vencidos.push({id,n,sub,fecha:pg.fecha})}}
  const prom=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;R.dOC=prom(R.tOC);R.dRec=prom(R.tRec);
  R.alzas.sort((a,b)=>(b.i.alza.pct||0)-(a.i.alza.pct||0));R.porAprob.sort((a,b)=>b.dias-a.dias);R.parcial.sort((a,b)=>(b.dias??-1)-(a.dias??-1));return R}
@@ -1845,7 +1847,7 @@ const PC={act:o=>(o.items||[]).filter(i=>!i.anulado),tot:o=>PC.act(o).reduce((s,
  estado(o){if(o.anulada)return"anulado";if(o.dev)return"devuelto";const it=PC.act(o);
   if(o.aprob&&o.aprob.ok===false)return"rechazado";if(!o.aprob?.ok)return"por-aprobar";if(!it.length)return"anulado";
   if(it.every(i=>i.rec)){if(it.some(i=>i.rec.estado==="nov"&&!i.sol))return"con-novedad";if(it.every(i=>i.fac)&&!PC.sinVer(o))return"cerrado";return it.some(i=>i.sol)?"novedad-resuelta":"recibido"}
-  {const st=i=>i.prov?(o.pagos||{})[i.prov]?.estado:"",cz=it.every(i=>i.prov&&+i.precio>0);
+  {const st=i=>TB.pg(o,i),cz=it.every(i=>i.prov&&+i.precio>0);
    if(it.some(i=>["pagado","credito","parcial"].includes(st(i)))&&!it.every(i=>["pagado","credito"].includes(st(i)))&&!it.some(i=>i.rec?.estado==="nov"&&!i.sol)&&!(cz&&PC.tot(o)>=1000000&&(!o.ger?.ok||(o.ger.monto!=null&&PC.tot(o)-o.ger.monto>=1e6))))return"compra-parcial"}
   if(!it.every(i=>i.prov&&+i.precio>0))return it.some(i=>i.prov||i.cot||+i.precio>0)?"en-cotizacion":"aprobado";
   const pg=PC.pago(o),pagado=pg==="ok"||pg==="credito";
@@ -1854,11 +1856,11 @@ const PC={act:o=>(o.items||[]).filter(i=>!i.anulado),tot:o=>PC.act(o).reduce((s,
   if(!it.every(i=>i.oc))return"cotizado";return it.every(i=>i.fac)?"por-pagar":"soportado"},
  sinVer:o=>!o.cierreAnt&&PC.act(o).some(i=>i.fac&&(i.facTipo||"Factura electrónica")==="Factura electrónica"&&!(o.facs||{})[i.fac]?.ok),
  factura(o){const it=PC.act(o);const n=it.filter(i=>i.fac).length;return!it.length?"":n===it.length?"ok":n?"parcial":"pend"},
- pago(o){const nits=[...new Set(PC.act(o).map(i=>i.prov).filter(Boolean))];if(!nits.length)return"";const p=o.pagos||{};
-  if(nits.every(n=>p[n]?.estado==="pagado"))return"ok";if(nits.some(n=>p[n]?.estado==="credito"))return"credito";return nits.some(n=>p[n]?.estado==="pagado")?"parcial":"pend"},
+ pago(o){const E=PC.act(o).filter(i=>i.prov).map(i=>TB.pg(o,i));if(!E.length)return"";
+  if(E.every(x=>x==="pagado"))return"ok";if(E.includes("credito"))return"credito";return E.includes("pagado")?"parcial":"pend"},
  lista(ords){const me=String(S.me.email||"").toLowerCase(),rol=S.mods.compras,admin=rol==="admin",gest=admin||rol==="compras",L=[];
   /* Compras: solo lo que falta por cotizar y lo que aprueba como jefe (igual que compras.html) */
-  if(rol==="compras")return ords.filter(([,o])=>{const e=PC.estado(o);return e==="aprobado"||e==="en-cotizacion"||(e==="por-aprobar"&&o.jefe===me)||(e==="compra-parcial"&&PC.act(o).some(i=>!["pagado","credito"].includes(i.prov?(o.pagos||{})[i.prov]?.estado:"")&&!(i.prov&&+i.precio>0)))}).map(([id])=>id);
+  if(rol==="compras")return ords.filter(([,o])=>{const e=PC.estado(o);return e==="aprobado"||e==="en-cotizacion"||(e==="por-aprobar"&&o.jefe===me)||(e==="compra-parcial"&&PC.act(o).some(i=>!["pagado","credito"].includes(TB.pg(o,i))&&!(i.prov&&+i.precio>0)))}).map(([id])=>id);
   for(const[id,o]of ords){const e=PC.estado(o);
    if(e==="por-aprobar"&&o.jefe===me)L.push(id);
    if(admin&&e==="por-aprobar-gerencia")L.push(id);
