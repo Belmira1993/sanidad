@@ -380,7 +380,7 @@ function sv(tag,a,...kids){const e=document.createElementNS(SVGNS,tag);if(a)for(
 const MODS={
  tablero:{n:"Dashboard",d:"Lo más importante de Sanidad y Compras: lo bueno, lo que preocupa e indicadores.",ic:"M4 20V11|M10 20V5|M16 20v-6|M21 20H3"},
  sanidad:{n:"Sanidad",d:"Agua y clima, eventos sanitarios, lotes y alertas de las fincas.",ic:"M3 12c3-4 7-5 11-3l4-3v12l-4-3c-4 2-8 1-11-3z|M8 11h.01"},
- compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261224a"},
+ compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261224b"},
  mantenimiento:{n:"Mantenimiento",d:"Solicitudes, cronograma preventivo, equipos e inventario.",ic:"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z",url:"mantenimiento.html?v=20261222b"}};
 const ROLN={admin:"Administrador",registro:"Registro",lector:"Consulta",solicitante:"Solicita",aprobador:"Solicita y aprueba",compras:"Gestión de compras",tecnico:"Técnico",jefe:"Jefe de mantenimiento",director:"Dirección"};
 function modulosDe(u){const am=u?.app_metadata||{};const m=am.modulos&&typeof am.modulos==="object"?{...am.modulos}:{sanidad:am.rol||"registro"};
@@ -1682,7 +1682,8 @@ const TB={
   const pagado=TB.pagado(o);if(t>=1e6&&!pagado){if(o.ger?.ok===false)return"rechazado";if(!o.ger?.ok||(o.ger.monto!=null&&t-o.ger.monto>=1e6))return"por-aprobar-gerencia"}
   if(it.some(i=>i.rec?.estado==="nov"&&!i.sol))return"con-novedad";if(pagado||it.some(i=>i.rem||i.rec))return"comprado";if(!it.every(i=>i.oc))return"por-soporte";return"por-pagar"},
  /* Pago por producto (24 dic 2026): misma regla que pgIt en compras.html */
- pg(o,i){if(!i.prov)return"";if(i.pm)return"pagado";const p=(o.pagos||{})[i.prov];if(!p?.estado||p.estado==="pend"||!(i.oc||i.fac||i.rem||i.rec)||(i.ap&&!(+p.neto>+i.ap.neto)))return"";return p.estado},
+ sop:i=>!!(i.oc||i.fac||i.rem||i.rec),
+ pg(o,i){if(!i.prov)return"";if(i.pm)return"pagado";const p=(o.pagos||{})[i.prov];if(!p?.estado||p.estado==="pend"||(!TB.sop(i)&&(p.lote||TB.act(o).some(x=>x.prov===i.prov&&TB.sop(x))))||(i.ap&&!(+p.neto>+i.ap.neto)))return"";return p.estado},
  pagado(o){const E=TB.act(o).filter(i=>i.prov).map(i=>TB.pg(o,i));return!!E.length&&(E.every(x=>x==="pagado")||E.includes("credito"))},
  fPago(o,nit){const p=(o.pagos||{})[nit];return p&&["pagado","parcial"].includes(p.estado)?p.fecha:null},
  peso:n=>"$"+fmtN(Math.round(n||0)),
