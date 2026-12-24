@@ -411,6 +411,8 @@ dialog.dlg.doc{width:min(900px,98vw);height:92vh}dialog.dlg.doc .doc-f{width:100
 .ag-it .sub{display:block;font-size:.8rem;color:var(--muted,#6b7480)}
 .lista.ctl td,.lista.tar td{white-space:nowrap}
 .lista tr.his td{color:var(--muted,#6b7480)}
+.f-in{display:flex;align-items:center;gap:6px;font-size:.85rem;color:var(--muted,#6b7480)}
+.f-in .inp{width:auto}
 .rojo{color:var(--bad)!important}
 .hist-d{margin-top:16px}.hist-d summary{cursor:pointer;font-weight:600}
 .fs0{border:0;padding:0;margin:0;min-width:0}
@@ -451,7 +453,7 @@ const usd=n=>n==null||isNaN(n)?"—":"US$ "+fmtN(n,2);
 const r2=n=>Math.round((+n||0)*100)/100;
 document.addEventListener("close",e=>{const t=toast.el;if(t&&e.target.contains(t)){const top=[...document.querySelectorAll("dialog[open]")].pop()||document.body;top.appendChild(t)}},true);
 function toast(m,ms=3400){const t=toast.el||(toast.el=$("#toast")),top=[...document.querySelectorAll("dialog[open]")].pop()||document.body;if(t.parentNode!==top)top.appendChild(t);t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",ms)}
-const S={me:null,rol:"",edita:false,costos:false,sb:null,vista:"despachos",fd:{est:"abiertos",q:""},lim:60,ft:{ver:"vigentes",q:""},fc:{anio:String(new Date().getFullYear()),ag:"",q:""}};
+const S={me:null,rol:"",edita:false,costos:false,sb:null,vista:"despachos",fd:{est:"abiertos",q:""},lim:60,ft:{ver:"vigentes",q:""},fc:{desde:new Date(Date.now()-5*36e5).toISOString().slice(0,4)+"-01-01",hasta:new Date(Date.now()-5*36e5).toISOString().slice(0,10),ag:"",q:""}};
 function dbErr(e){const m=String(e?.message||e||"");if(/row-level security|permission|42501/i.test(m))return{code:"permiso",message:"Tu usuario no tiene permiso para este cambio."};
  if(/fetch|network|timeout/i.test(m))return{code:"red",message:"Sin conexión. Intenta de nuevo cuando vuelva la señal."};return{code:"otro",message:m||"Error inesperado."}}
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error("timeout")),ms))]);
@@ -987,13 +989,19 @@ function filasControl(){const R=[];
    valor:c.fv_valor,dex:d.dex?.num||"",fdex:d.dex?.fecha||"",fe:fa?.num||"",trm:fa?.trm,vr:fa?r2(K.cob):null,flete:fa?r2(g.flete):null,da:fa?r2(g.da):null,dc:fa?r2(g.dc):null,docdex:fa?r2(g.dex):null,otros:fa?r2(g.otros):null,
    demas:K&&K.pac!=null?K.demas:null,est:estado(d)[0],nota:c.fa?.nota?.valor||null,reclamo:c.fa?.reclamo||null})}
  const ya=new Set(R.flatMap(r=>[r.fv&&"f"+r.fv.replace(/\D/g,""),r.guia&&"g"+r.guia].filter(Boolean)));
- for(const[,m]of DB.docs(COL.his))for(const h of m.filas||[])if(!(h.fv&&ya.has("f"+String(h.fv).replace(/\D/g,"")))&&!(h.g&&ya.has("g"+guiaNorm(h.g))))R.push({src:"his",fecha:h.f,fv:h.fv?"FV"+h.fv:"",guia:guiaNorm(h.g),agencia:agNom(agPorFE(h.fe))||"",aerolinea:aerolDe(guiaNorm(h.g)),ruta:"",cajas:h.cj,kg:h.kg,kgc:h.kf,valor:h.v,dex:h.dex?String(h.dex):"",fdex:h.fd||"",fe:h.fe||"",trm:null,
-  vr:h.vr,flete:h.ae,da:h.da,dc:h.dc,docdex:h.dd,otros:null,demas:null,est:"Histórico (Excel)"});
+ /* Histórico compacto: cada fila es una lista en el orden de m.c (ahorra ~40 % frente a objetos) */
+ const HC="f,fv,g,cj,lb,v,dex,fd,fe,vr,ae,da,dc,dd,kg,kf".split(",");
+ for(const[,m]of DB.docs(COL.his)){const C=m.c?String(m.c).split(","):HC;for(const h0 of m.filas||[]){const h=Array.isArray(h0)?Object.fromEntries(C.map((k,i)=>[k,h0[i]])):h0;if(!(h.fv&&ya.has("f"+String(h.fv).replace(/\D/g,"")))&&!(h.g&&ya.has("g"+guiaNorm(h.g))))R.push({src:"his",fecha:h.f,fv:h.fv?"FV"+h.fv:"",guia:guiaNorm(h.g),agencia:agNom(agPorFE(h.fe))||"",aerolinea:aerolDe(guiaNorm(h.g)),ruta:"",cajas:h.cj,kg:h.kg,kgc:h.kf,valor:h.v,dex:h.dex?String(h.dex):"",fdex:h.fd||"",fe:h.fe||"",trm:null,
+  vr:h.vr,flete:h.ae,da:h.da,dc:h.dc,docdex:h.dd,otros:null,demas:null,est:"Histórico (Excel)"});}}
  return R.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)))}
+/* Filtro por rango de fechas y agencia */
+const RANGOS=[["anio","Este año"],["12m","Últimos 12 meses"],["ant","Año pasado"],["todo","Todo"]];
+function rango(k){const h=hoy(),y=+h.slice(0,4);return k==="anio"?{desde:y+"-01-01",hasta:h}:k==="12m"?{desde:addD(h,-365),hasta:h}:k==="ant"?{desde:(y-1)+"-01-01",hasta:(y-1)+"-12-31"}:{desde:"",hasta:""}}
+const rangoAct=()=>{const f=S.fc;return RANGOS.map(([k])=>k).find(k=>{const r=rango(k);return r.desde===f.desde&&r.hasta===f.hasta})||""};
+const filtrarC=T=>{const f=S.fc;return T.filter(r=>(!f.desde||String(r.fecha)>=f.desde)&&(!f.hasta||String(r.fecha)<=f.hasta)&&(!f.ag||r.agencia===f.ag)&&coincide(`${r.fv} ${r.guia} ${r.fe} ${r.dex} ${r.agencia} ${r.aerolinea} ${r.ruta}`,f.q))};
 function vControl(){if(!S.hisOn){S.hisOn=1;DB.on(COL.his,()=>{if(!dlg.open&&S.vista==="control")render()})}const w=cargando(COL.des,COL.cos,COL.tar,COL.cfg,COL.his);if(w)return w;const f=S.fc;const T=filasControl();
- const anios=[...new Set(T.map(r=>String(r.fecha).slice(0,4)))].filter(Boolean).sort().reverse();if(!anios.includes(f.anio)&&f.anio!=="todos")f.anio=anios[0]||String(new Date().getFullYear());
  const ags=[...new Set(T.map(r=>r.agencia).filter(Boolean))].sort();
- const R=T.filter(r=>(f.anio==="todos"||String(r.fecha).startsWith(f.anio))&&(!f.ag||r.agencia===f.ag)&&coincide(`${r.fv} ${r.guia} ${r.fe} ${r.dex} ${r.agencia} ${r.aerolinea} ${r.ruta}`,f.q));
+ const R=filtrarC(T);
  const conFa=R.filter(r=>r.vr>0&&(r.kgc||r.kg)>0),kgT=conFa.reduce((s,r)=>s+(r.kgc||r.kg),0),vrT=conFa.reduce((s,r)=>s+r.vr,0);
  const recl=R.filter(r=>r.reclamo).reduce((s,r)=>s+r.reclamo,0),notas=R.filter(r=>r.nota).reduce((s,r)=>s+r.nota,0),sinDex=R.filter(r=>r.src==="app"&&!r.dex&&r.kg).length,sinFa=R.filter(r=>r.src==="app"&&!r.fe&&r.kg).length;
  /* Promedios por agencia y aerolínea (flete + FS por kg cobrado) */
@@ -1002,7 +1010,8 @@ function vControl(){if(!S.hisOn){S.hisOn=1;DB.on(COL.his,()=>{if(!dlg.open&&S.vi
  return`<div class="row hrow"><h2 style="color:var(--brand)">Control de costos y DEX</h2><span class="spacer"></span><button class="btn" id="c-xls">Descargar Excel</button></div>
  <div class="kpis3"><div class="kpi3"><b>${fmtN(R.length)}</b><span>despachos</span></div><div class="kpi3"><b>${usd(vrT)}</b><span>cobrado por agencias (antes de IVA)</span></div><div class="kpi3"><b>${kgT?usd(vrT/kgT):"—"}</b><span>costo promedio por kg</span></div>
  <div class="kpi3"><b>${usd(recl)}</b><span>notas crédito pedidas · ${usd(notas)} recibidas</span></div><div class="kpi3"><b>${sinDex} · ${sinFa}</b><span>sin DEX · sin factura de agencia</span></div></div>
- <div class="tools"><select class="inp" id="c-an"><option value="todos"${f.anio==="todos"?" selected":""}>Todos los años</option>${anios.map(a=>`<option${a===f.anio?" selected":""}>${a}</option>`).join("")}</select>
+ <div class="filtros">${RANGOS.map(([k,t])=>`<button class="fbtn${rangoAct()===k?" on":""}" data-rg="${k}">${t}</button>`).join("")}</div>
+ <div class="tools"><label class="f-in">Desde<input class="inp" type="date" id="c-de" value="${esc(f.desde)}"></label><label class="f-in">Hasta<input class="inp" type="date" id="c-ha" value="${esc(f.hasta)}"></label>
  <select class="inp" id="c-ag"><option value="">Todas las agencias</option>${ags.map(a=>`<option${a===f.ag?" selected":""}>${esc(a)}</option>`).join("")}</select><input class="inp" id="c-q" placeholder="Factura, guía, DEX…" value="${esc(f.q)}"></div>
  ${G.size?`<details class="panel"><summary><b>Promedios por agencia y aerolínea</b></summary><div class="scroll"><table class="lista"><thead><tr><th>Agencia · Aerolínea</th><th class="num">Despachos</th><th class="num">Kg cobrados</th><th class="num">Flete+FS por kg</th><th class="num">Todo por kg</th></tr></thead><tbody>
  ${[...G].sort((a,b)=>b[1].n-a[1].n).map(([k,g])=>`<tr><td>${esc(k)}</td><td class="num">${g.n}</td><td class="num">${fmtN(g.kg)}</td><td class="num">${fmtN(g.fl/g.kg,3)}</td><td class="num">${fmtN(g.vr/g.kg,3)}</td></tr>`).join("")}</tbody></table></div></details>`:""}
@@ -1012,16 +1021,17 @@ function vControl(){if(!S.hisOn){S.hisOn=1;DB.on(COL.his,()=>{if(!dlg.open&&S.vi
  <td class="num">${fmtN(r.cajas)}</td><td class="num">${fmtN(r.kg)}</td><td class="num${dk?" rojo":""}">${fmtN(r.kgc)}</td><td class="mono small">${esc(r.dex)}<span class="sub">${r.fdex?fecha(r.fdex):""}</span></td><td class="mono small">${esc(r.fe)}</td>
  <td class="num">${fmtN(r.flete,2)}</td><td class="num">${r.vr!=null&&r.flete!=null?fmtN(r.vr-r.flete,2):"—"}</td><td class="num">${fmtN(r.vr,2)}${r.demas>TOL_USD?`<span class="sub rojo">+${fmtN(r.demas,2)} de más</span>`:""}</td><td class="num">${r.vr&&kg?fmtN(r.vr/kg,3):"—"}</td><td class="small">${esc(r.est)}</td></tr>`}).join("")}</tbody></table></div>
  ${R.length>lim.length?`<button class="btn mas" id="c-mas">Ver más</button>`:""}`}
-function bindCon(){const v=$("#view");if(!$("#c-q"))return;$("#c-an").onchange=e=>{S.fc.anio=e.target.value;render()};$("#c-ag").onchange=e=>{S.fc.ag=e.target.value;render()};
+function bindCon(){const v=$("#view");if(!$("#c-q"))return;$("#c-de").onchange=e=>{S.fc.desde=e.target.value;render()};$("#c-ha").onchange=e=>{S.fc.hasta=e.target.value;render()};
+ v.querySelectorAll("[data-rg]").forEach(b=>b.onclick=()=>{Object.assign(S.fc,rango(b.dataset.rg));render()});$("#c-ag").onchange=e=>{S.fc.ag=e.target.value;render()};
  $("#c-q").oninput=e=>{S.fc.q=e.target.value;clearTimeout(S.qT);S.qT=setTimeout(()=>{const p=e.target.selectionStart;render();const i=$("#c-q");i.focus();i.setSelectionRange(p,p)},250)};
  v.querySelectorAll("tr[data-d]").forEach(x=>x.onclick=()=>dlgDespacho(x.dataset.d));if($("#c-mas"))$("#c-mas").onclick=()=>{S.limC=(S.limC||80)+200;render()};
  $("#c-xls").onclick=async ev=>{const b=ev.target;b.disabled=true;try{const X=await cargarXLSX();const f=S.fc;
-  const R=filasControl().filter(r=>(f.anio==="todos"||String(r.fecha).startsWith(f.anio))&&(!f.ag||r.agencia===f.ag)&&coincide(`${r.fv} ${r.guia} ${r.fe} ${r.dex} ${r.agencia} ${r.aerolinea} ${r.ruta}`,f.q));
+  const R=filtrarC(filasControl());
   const filas=R.map(r=>{const kg=r.kgc||r.kg;return{"Fecha":r.fecha,"# Factura":r.fv,"Guía aérea":r.guia,"Agencia":r.agencia,"Aerolínea":r.aerolinea,"Ruta":r.ruta,"Cajas":r.cajas??null,"Peso guía (kg)":r.kg??null,"Kg cobrados agencia":r.kgc??null,
    "Valor factura USD":r.valor??null,"DEX":r.dex,"Fecha DEX":r.fdex,"Factura agencia":r.fe,"TRM agencia":r.trm??null,"Flete + FS USD":r.flete??null,"Due agent USD":r.da??null,"Due carrier USD":r.dc??null,"Elaboración DEX USD":r.docdex??null,"Otros USD":r.otros??null,
    "Antes de IVA USD":r.vr??null,"USD por kg":r.vr&&kg?r2(r.vr/kg*1000)/1000:null,"Cobrado de más USD":r.demas??null,"Nota crédito pedida USD":r.reclamo??null,"Nota crédito recibida USD":r.nota??null,"Estado":r.est}});
   const ws=X.utils.json_to_sheet(filas);ws["!cols"]=Object.keys(filas[0]||{}).map(k=>({wch:Math.max(10,k.length+2)}));const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Control");
-  X.writeFile(wb,`Control exportaciones ${f.anio==="todos"?"todos":f.anio}.xlsx`)}catch(e){toast(e.message||"No se pudo generar el Excel.",5000)}finally{b.disabled=false}}}
+  X.writeFile(wb,`Control exportaciones ${f.desde||"inicio"} a ${f.hasta||"hoy"}.xlsx`)}catch(e){toast(e.message||"No se pudo generar el Excel.",5000)}finally{b.disabled=false}}}
 let xlsxP=null;const cargarXLSX=()=>xlsxP||(xlsxP=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";s.onload=()=>res(window.XLSX);s.onerror=()=>{xlsxP=null;rej({message:"No se pudo cargar el generador de Excel. Revisa la conexión."})};document.head.appendChild(s)}));
 
 /* ---------- Ajustes ---------- */
@@ -1032,7 +1042,7 @@ function vAjustes(){const w=cargando(COL.cfg,COL.tar,COL.des);if(w)return w;cons
  <button class="btn sm" id="a-nueva">Agregar agencia</button></div>
  <div class="panel"><h3>Datos iniciales</h3><p class="muted small">Carga las 4 tarifas que envió Francisco el 24 dic. Solo agrega lo que falte.</p>
  <button class="btn" id="a-ini"${tars().size?" disabled":""}>${tars().size?"Ya cargadas":"Cargar datos iniciales"}</button></div>
- ${adm?`<div class="panel"><h3>Histórico del Excel de control</h3><p class="muted small">Sube el archivo «CONTROL EXPORTACIONES DEX». Se importan las filas de 2025 y 2026, agrupadas por mes. Si un mes ya estaba, se reemplaza.</p>
+ ${adm?`<div class="panel"><h3>Histórico del Excel de control</h3><p class="muted small">Sube el archivo «CONTROL EXPORTACIONES DEX». Se importan todas las filas con fecha, agrupadas por mes y en formato compacto. Si un mes ya estaba, se reemplaza.</p>
  <label class="btn"><input type="file" accept=".xlsx,.xls" id="a-his" hidden>Importar Excel</label> <span class="muted small" id="a-his-r">${DB.docs(COL.his).size?`Hay ${DB.docs(COL.his).size} meses importados.`:""}</span></div>`:""}`}
 function bindAju(){const v=$("#view");v.querySelectorAll("[data-ag]").forEach(b=>b.onclick=()=>dlgAgencia(b.dataset.ag));if($("#a-nueva"))$("#a-nueva").onclick=()=>dlgAgencia(null);
  if($("#a-ini"))$("#a-ini").onclick=ev=>guardando(ev.target,async()=>{let n=0;
@@ -1049,17 +1059,18 @@ function dlgAgencia(id){const L=agencias(),a=id?L.find(x=>x.id===id):{id:"",nomb
   const nueva={id:id||norm(n).replace(/ /g,"-").slice(0,20),nombre:n,fe:val("g-fe").toUpperCase(),para:p,cc:lista("g-c")};
   const L2=id?L.map(x=>x.id===id?nueva:x):[...L,nueva];await DB.set(COL.cfg,"agencias",{lista:L2});toast("Agencia guardada.");dlg.close()})}
 /* Importa el histórico 2025–2026 del Excel de control, agrupado por mes (ahorro en la base de datos) */
+const HCOL="f,fv,g,cj,lb,v,dex,fd,fe,vr,ae,da,dc,dd,kg,kf".split(",");
 async function importarHistorico(file){const r=$("#a-his-r");r.textContent="Leyendo…";try{const X=await cargarXLSX();const wb=X.read(await file.arrayBuffer(),{cellDates:true});
  const sh=wb.SheetNames.map(n=>wb.Sheets[n]).find(s=>{const a=X.utils.sheet_to_json(s,{header:1,range:0,blankrows:false})[0]||[];return a.some(x=>/# ?Factura/i.test(String(x)))});if(!sh)throw{message:"No encontré la hoja de control (con la columna «# Factura»)."};
  const rows=X.utils.sheet_to_json(sh,{header:1,raw:true,blankrows:false});const n=v=>typeof v==="number"?r2(v):(v==null||v===""||v==="-")?null:numTxt(v);
  const fe=v=>v instanceof Date?new Date(v.getTime()-v.getTimezoneOffset()*6e4).toISOString().slice(0,10):"";const M=new Map();let k=0;
- for(const x of rows.slice(1)){const f=fe(x[2]);if(!f||f<"2025-01-01")continue;if(/ANULAD/i.test(String(x[0]||"").replace(/\s/g,"")))continue;
+ for(const x of rows.slice(1)){const f=fe(x[2]);if(!f)continue;if(/ANULAD/i.test(String(x[0]||"").replace(/\s/g,"")))continue;
   const h={f,fv:x[1]!=null?String(x[1]).trim():"",g:String(x[3]??"").trim(),cj:n(x[4]),lb:n(x[5]),v:n(x[6]),dex:x[11]!=null&&x[11]!=="-"?String(typeof x[11]==="number"?Math.round(x[11]):x[11]).trim():"",fd:fe(x[12]),fe:x[14]!=null?String(x[14]).trim():"",
    vr:n(x[15]),ae:n(x[17]),da:n(x[19]),dc:n(x[20]),dd:n(x[21]),kg:n(x[22]),kf:n(x[26])};
   for(const q of Object.keys(h))if(h[q]===null||h[q]==="")delete h[q];const m=f.slice(0,7);if(!M.has(m))M.set(m,[]);M.get(m).push(h);k++}
- if(!k)throw{message:"No encontré filas de 2025 o 2026."};
+ if(!k)throw{message:"No encontré filas con fecha."};
  if(!(await confirmar("Importar histórico",`Se importarán ${k} exportaciones de ${M.size} meses (${[...M.keys()][0]} a ${[...M.keys()].pop()}). ¿Continuar?`,"Importar"))){r.textContent="";return}
- await DB.setMany(COL.his,[...M].map(([id,filas])=>({id,data:{filas,importado:ahora(),por:ME()}})));r.textContent=`Listo: ${k} exportaciones de ${M.size} meses.`;toast("Histórico importado.")}
+ await DB.setMany(COL.his,[...M].map(([id,filas])=>({id,data:{c:HCOL.join(","),filas,importado:ahora()}})));r.textContent=`Listo: ${k} exportaciones de ${M.size} meses.`;toast("Histórico importado.")}
  catch(e){r.textContent="";toast(e.message||"No se pudo importar.",6000)}}
 
 /* ---------- Inicio ---------- */
