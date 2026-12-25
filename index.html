@@ -12,9 +12,10 @@
 <link rel="icon" type="image/svg+xml" href="icono.svg">
 <link rel="apple-touch-icon" href="icono-app.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
 <script src="ayuda.js?v=20261212a"></script>
-<style>.mod-pie{flex-wrap:wrap;row-gap:4px}#mreps.hay{color:var(--warn);font-weight:700}#modulos{overflow-y:auto}</style>
+<style>@media (min-width:900px){.login-card.mod-card{width:min(1180px,100%)}.mod-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}.mod-list .mod-it{height:100%}}
+.mod-pie{flex-wrap:wrap;row-gap:4px}#mreps.hay{color:var(--warn);font-weight:700}#modulos{overflow-y:auto}</style>
 <style>.av-ban{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#EEF5F7;border:1px solid #CFE3E8;border-radius:12px;padding:12px 14px;margin:0 0 14px}.av-ban>div{flex:1 1 240px;display:flex;flex-direction:column;gap:2px}.av-ban span{font-size:.85rem;color:#4A5A63}
 
 :root{
@@ -1756,8 +1757,18 @@ function tbResumen(s,c,P){let malo=[],bueno=[];const out={},per=P===7?"la semana
 
 function tbSemana(){const t=new Date(),d=new Date(Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())),day=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-day+3);const y=d.getUTCFullYear(),w1=new Date(Date.UTC(y,0,4));
  const w=1+Math.round(((d-w1)/864e5-3+((w1.getUTCDay()+6)%7))/7);return`${y}-W${String(w).padStart(2,"0")}`}
+/* Copia de seguridad (25 dic): descarga todos los documentos de todos los módulos en un archivo JSON. Solo Gerencia. */
+function panelCopia(){let ult="";try{ult=localStorage.getItem("belmira:copia")||""}catch(e){}
+ const dias=ult?Math.floor((Date.now()-Date.parse(ult))/864e5):null,vieja=dias===null||dias>35;
+ const est=el("p",{class:"small",style:vieja?"color:var(--warn);font-weight:700":"",text:ult?`Última copia en este equipo: ${new Date(ult).toLocaleDateString("es-CO")} (hace ${dias} día${dias===1?"":"s"}).`:"Aún no se ha descargado una copia en este equipo."});
+ const b=el("button",{class:"btn pri",type:"button",onclick:async()=>{b.disabled=true;const t0=b.textContent;try{const L=[];for(let a=0;;a+=1000){b.textContent=`Descargando… ${L.length} registros`;const{data,error}=await sb.from("documentos").select("coleccion,id,data,actualizado").order("coleccion").order("id").range(a,a+999);if(error)throw error;L.push(...data);if(data.length<1000)break}
+  const C={};for(const r of L){(C[r.coleccion]=C[r.coleccion]||{})[r.id]={data:r.data,actualizado:r.actualizado}}
+  const f=new Date(Date.now()-5*36e5).toISOString().slice(0,10);const blob=new Blob([JSON.stringify({app:"Belmira ERP",fecha:new Date().toISOString(),registros:L.length,colecciones:C})],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`Belmira copia de seguridad ${f}.json`;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
+  try{localStorage.setItem("belmira:copia",new Date().toISOString())}catch(e){}toast(`Copia descargada: ${L.length} registros. Guárdala en Google Drive o en un disco externo.`,7000);est.textContent="Última copia en este equipo: hoy.";est.style.cssText=""}catch(e){toast("No se pudo descargar la copia: "+(e.message||e),7000)}finally{b.disabled=false;b.textContent=t0}}},"Descargar copia de seguridad");
+ return el("section",{class:"panel",style:"margin-top:14px"},el("h3",{text:"Copia de seguridad"}),el("p",{class:"small muted",text:"El plan gratuito de Supabase no guarda copias que se puedan descargar. Descarga una copia completa de todos los módulos cada mes y guárdala fuera de la app (Google Drive o disco externo). Los PDF y fotos de soportes no van en la copia."}),est,b)}
 /* Uso de la base de datos: solo Gerencia */
-function tbSistema(v,resumen){const MB=1048576;const box=el("div",{},el("p",{class:"muted"},"Consultando el uso…"));v.append(box);
+function tbSistema(v,resumen){const MB=1048576;const box=el("div",{},el("p",{class:"muted"},"Consultando el uso…"));v.append(box);v.append(panelCopia());
  (async()=>{try{const{data,error}=await sb.rpc("uso_bd");if(error)throw error;S.uso=data;box.textContent="";
   const bd=data.bd_bytes/(500*MB)*100,ar=data.archivos_bytes/(1024*MB)*100,malo=[],bueno=[];
   for(const[n,p]of[["La base de datos",bd],["El espacio de archivos",ar]])(p>=80?malo:bueno).push(p>=80?`${n} está al ${fmtN(p,0)} % del plan gratuito.`:`${n} está al ${fmtN(p,1)} % del plan gratuito.`);
