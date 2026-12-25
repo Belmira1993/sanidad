@@ -1,4 +1,5 @@
-/* Belmira · Ayuda en la app (compartido por Sanidad, Compras y Mantenimiento).
+/* Belmira · Ayuda en la app (compartido por Sanidad, Compras, Mantenimiento y Logística).
+   - Cierra la sesión tras 7 días sin usar la app en el equipo.
    - Reportar un problema: guarda un reporte (texto, pantalla, errores técnicos y, si hay, el PDF) que solo ve Gerencia.
    - Franja automática cuando la app falla por dentro.
    - marcar(): resalta un campo con error y pone al lado un "?" o un candado con la explicación y lo que se puede hacer.
@@ -133,8 +134,25 @@ async function verReportes(alCambiar){if(!A.sb)return;let ver="nuevo";
  const{data,error}=await A.sb.from("documentos").select("id,data").eq("coleccion","erp_reportes").order("id",{ascending:false}).limit(150);
  if(error){L.innerHTML=`<p class="ay-msg">No se pudieron cargar los reportes: ${esc(error.message)}</p>`;return}rows=data||[];pintar()}
 
+
+/* Cierre de sesión por inactividad: si nadie usa la app en este equipo durante 7 días, se cierra la sesión.
+   No se cierra si en Sanidad hay registros sin enviar (se perderían). Los avisos al celular siguen llegando. */
+const ULT="belmira:ultimo-uso",MAXI=7*864e5;let ultMarca=0;
+function pendSanidad(){try{const l=JSON.parse(localStorage.getItem("sanidad:outbox")||"[]");return Array.isArray(l)?l.length:0}catch(e){return 0}}
+function marcarUso(){const t=Date.now();if(t-ultMarca<6e5)return;ultMarca=t;try{localStorage.setItem(ULT,String(t))}catch(e){}}
+async function revisarInactividad(){if(!A.sb)return false;let u=0;try{u=+localStorage.getItem(ULT)||0}catch(e){}
+ if(u&&Date.now()-u>MAXI&&!pendSanidad()){try{localStorage.removeItem(ULT);sessionStorage.setItem("belmira:salida-auto","1")}catch(e){}
+  try{await A.sb.auth.signOut()}catch(e){}try{indexedDB.deleteDatabase("belmira")}catch(e){}location.reload();return true}
+ ultMarca=0;marcarUso();return false}
+function avisoSalida(){let f=null;try{f=sessionStorage.getItem("belmira:salida-auto");sessionStorage.removeItem("belmira:salida-auto")}catch(e){}if(!f)return;
+ const d=document.createElement("div");d.setAttribute("role","status");d.style.cssText="position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9999;max-width:min(92vw,520px);padding:12px 16px;border-radius:10px;background:#1f2a37;color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)";
+ d.textContent="Por seguridad se cerró la sesión porque la app no se usó en 7 días. Vuelve a entrar con tu correo y contraseña.";document.body.append(d);setTimeout(()=>d.remove(),12000)}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",avisoSalida);else avisoSalida();
+["pointerdown","keydown"].forEach(ev=>addEventListener(ev,()=>{if(A.sb)marcarUso()},{passive:true,capture:true}));
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&A.sb)revisarInactividad()});
+
 window.BelAyuda={
- iniciar(o){A.sb=o.sb;A.modulo=o.modulo||A.modulo;A.me=o.me||A.me;if(o.contexto)A.ctx=o.contexto;estilos()},
+ iniciar(o){A.sb=o.sb;A.modulo=o.modulo||A.modulo;A.me=o.me||A.me;if(o.contexto)A.ctx=o.contexto;estilos();revisarInactividad()},
  modulo(m){A.modulo=m},
  reportar,marcar,quitar,menu,verReportes,contarNuevos,
  get errores(){return A.errs.slice()}};
