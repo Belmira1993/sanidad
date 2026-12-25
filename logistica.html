@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="icono.svg">
 <link rel="apple-touch-icon" href="icono-app.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
 <script src="ayuda.js?v=20261212a"></script>
 <style>.who-m{cursor:pointer}.who-m .who-c{font-size:.7rem;margin-left:2px}</style>
 <style>
@@ -413,6 +413,8 @@ dialog.dlg.doc{width:min(900px,98vw);height:92vh}dialog.dlg.doc .doc-f{width:100
 .lista tr.his td{color:var(--muted,#6b7480)}
 .f-in{display:flex;align-items:center;gap:6px;font-size:.85rem;color:var(--muted,#6b7480)}
 .f-in .inp{width:auto}
+.trm-m{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.f.chk{flex-direction:row;align-items:center;gap:8px}
 .rojo{color:var(--bad)!important}
 .hist-d{margin-top:16px}.hist-d summary{cursor:pointer;font-weight:600}
 .fs0{border:0;padding:0;margin:0;min-width:0}
@@ -558,7 +560,7 @@ const logTxt=(d,a)=>{const l=Array.isArray(d.log)?d.log.slice(-60):[];l.push({t:
 
 /* ---------- Tarifas ---------- */
 const vigente=(t,f)=>(!t.desde||t.desde<=f)&&(!t.hasta||t.hasta>=f);
-function tarifaPara(ag,aer,ori,dst,f){const L=[...tars()].filter(([,t])=>t.tipo!=="cotizacion"&&t.agencia===ag&&String(t.aerolinea).toUpperCase()===String(aer).toUpperCase()&&t.origen===ori&&t.destino===dst&&vigente(t,f||hoy()));
+function tarifaPara(ag,aer,ori,dst,f){const L=[...tars()].filter(([,t])=>t.clase!=="terrestre"&&t.tipo!=="cotizacion"&&t.agencia===ag&&String(t.aerolinea).toUpperCase()===String(aer).toUpperCase()&&t.origen===ori&&t.destino===dst&&vigente(t,f||hoy()));
  L.sort((a,b)=>String(b[1].desde||"").localeCompare(String(a[1].desde||"")));return L[0]||null}
 /* Clasifica cada renglón de la factura de la agencia */
 function concepto(desc,otros){const n=norm(desc);
@@ -581,7 +583,7 @@ function comparar(fa,t){const kg=+fa.kg||0,ot=t?.otros||[];const R=[];const usad
 
 /* ---------- Lectura de PDF (en el equipo; el PDF no se guarda) ---------- */
 let pdfP=null;
-const cargarPDF=()=>pdfP||(pdfP=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+const cargarPDF=()=>pdfP||(pdfP=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";s.integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e";s.crossOrigin="anonymous";
  s.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";res(window.pdfjsLib)};s.onerror=()=>{pdfP=null;rej({message:"No se pudo cargar el lector de PDF. Revisa la conexión."})};document.head.appendChild(s)}));
 async function textoPDF(file){if(file.size>25e6)throw{message:"El PDF es muy pesado (más de 25 MB)."};const L=await cargarPDF();
  const doc=await L.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;let t="";
@@ -647,16 +649,22 @@ function alertas(id,d,c){const A=[];if(d.anulado)return A;const f=d.fecha||hoy()
 
 /* Datos para facturar (25 dic): flete aéreo = lo que cobrará la agencia según la tarifa vigente; terrestre = libras × 0,76 − aéreo.
    Si el aéreo supera libras × 0,76, el terrestre queda en libras × 0,08 y el flete total sube. */
-function datosFactura(d){const lb=+d.lb||0,kg=+d.kg_planta||+d.kg_guia||0,f=FAC();
+function datosFactura(d,c){const lb=+d.lb||0,kg=+d.kg_planta||+d.kg_guia||0,f=FAC();
  if(!lb)return{falta:"Escribe las libras netas del despacho."};if(!kg)return{falta:"Escribe el peso bruto de planta."};
  const tt=tarifaPara(d.agencia,d.aerolinea||aerolDe(d.guia),d.origen,d.destino,d.fecha);if(!tt)return{falta:`No hay tarifa pactada vigente para ${agNom(d.agencia)} · ${d.aerolinea||""} · ${ruta(d)}.`};const t=tt[1];
  const ot=(t.otros||[]).reduce((s,o)=>s+(+o.v||0),0);const aereo=r2(t.xkg*kg+t.fs*kg+(+t.dc||0)+(+t.da||0)+(+t.dex||0)+ot);
+ const porLb=v=>Math.round(v/lb*1000)/1000;
+ /* Con transportista elegido: terrestre real (pesos ÷ TRM del día), decisión del 25 dic */
+ const tr=terrestreReal(d,c);
+ if(tr&&!tr.falta)return{lb,kg,aereo,terr:tr.usd,total:r2(aereo+tr.usd),real:tr,f,t,porLb};
+ if(tr&&tr.falta)return{falta:tr.falta,esperaTRM:tr.esperaTRM,aereo,t};
+ /* Sin transportista: estimado con los factores (libras × 0,76 − aéreo, mínimo 0,08 por libra) */
  let total=r2(f.flb*lb),terr=r2(total-aereo),minimo=false;if(terr<0){terr=r2(f.tlb*lb);total=r2(aereo+terr);minimo=true}
- return{lb,kg,aereo,terr,total,minimo,f,t,porLb:v=>Math.round(v/lb*1000)/1000}}
+ return{lb,kg,aereo,terr,total,minimo,f,t,porLb}}
 function textoFactura(d,x){return`Despacho ${fecha(d.fecha)} ${ruta(d)} · ${agNom(d.agencia)} · ${d.aerolinea||""}${d.guia?" · guía "+d.guia:""}
 Libras netas: ${fmtN(x.lb)}
 Flete aéreo: US$ ${fmtN(x.aereo,2)} (${fmtN(x.porLb(x.aereo),3)} por lb)
-Flete terrestre: US$ ${fmtN(x.terr,2)} (${fmtN(x.porLb(x.terr),3)} por lb)
+Flete terrestre: US$ ${fmtN(x.terr,2)} (${fmtN(x.porLb(x.terr),3)} por lb)${x.real?` · ${empNom(d.transp.emp)}: ${cop(x.real.cop)} a TRM ${fmtN(x.real.trm,2)}`:""}
 Flete total: US$ ${fmtN(x.total,2)} (${fmtN(x.porLb(x.total),3)} por lb)`}
 
 /* ---------- Campana: pendientes de quien edita ---------- */
@@ -670,7 +678,7 @@ const pendItem=([id,t,n])=>{if(id.startsWith("T-")){const x=tars().get(id);retur
 function verPendientes(){const P=pendientes();if(!P.length){toast("No tienes pendientes.");return}if(P.length===1){abrirPend(P[0][0]);return}
  const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>Tus pendientes (${P.length})</h3></div><div class="dlg-b pend-lista">${P.map(pendItem).join("")}</div><div class="dlg-f"><button class="btn" id="pl-c">Cerrar</button></div>`;
  $("#pl-c").onclick=()=>d.close();d.querySelectorAll("[data-d]").forEach(x=>x.onclick=()=>{d.close();abrirPend(x.dataset.d)});d.showModal()}
-const abrirPend=id=>id.startsWith("T-")?dlgTarifa(id):dlgDespacho(id);
+const abrirPend=id=>id.startsWith("T-")?(tars().get(id)?.clase==="terrestre"?dlgTerr(id):dlgTarifa(id)):dlgDespacho(id);
 
 /* ---------- Navegación ---------- */
 const VISTAS=[
@@ -735,6 +743,7 @@ async function guardando(btn,fn){const t=btn.textContent;btn.disabled=true;btn.t
 function confirmar(titulo,txt,si="Aceptar"){return new Promise(res=>{const d=$("#dlg2");d.innerHTML=`<div class="dlg-h"><h3>${esc(titulo)}</h3></div><div class="dlg-b"><p>${txt}</p></div><div class="dlg-f"><button class="btn" id="c2-no">Cancelar</button><button class="btn pri" id="c2-si">${esc(si)}</button></div>`;let r=false;
  $("#c2-no").onclick=()=>d.close();$("#c2-si").onclick=()=>{r=true;d.close()};d.onclose=()=>res(r);d.showModal()})}
 const val=id=>($("#"+id)?.value||"").trim();
+const trmManual=c=>`<div class="trm-m"><label class="f-in">TRM a usar<input class="inp" id="f-trm" inputmode="decimal" placeholder="la oficial del día" value="${esc(c?.trm_fac??"")}"></label><button class="btn sm" id="f-trm-ok">Usar</button><span class="muted small">Vacío = la TRM oficial del día del despacho.</span></div>`;
 /* Acepta 1.234,56 · 1234,56 · 1,234.56 · 1234.56 */
 const numTxt=s=>{const v=String(s??"").replace(/[\sUS$]/g,"");if(!v)return null;const n=/,\d{1,2}$/.test(v)||/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(v)?numES(v):+v.replace(/,/g,"");return isNaN(n)?null:n};
 const numV=id=>numTxt(val(id));
@@ -786,18 +795,21 @@ function dlgDespacho(id){const d=des().get(id);if(!d){toast("No encontré ese de
   <label class="f">Cajas despachadas<input class="inp" inputmode="numeric" id="f-c" value="${esc(d.cajas??"")}"></label>
   <label class="f">Peso bruto de planta (kg)<input class="inp" inputmode="decimal" id="f-kp" value="${esc(d.kg_planta??"")}"><span class="hint">Báscula de planta</span></label>
   <label class="f">Peso bruto de la guía (kg)<input class="inp" inputmode="decimal" id="f-kg" value="${esc(d.kg_guia??"")}"><span class="hint">Báscula del aeropuerto</span></label>
+  ${camposTransp(d)}
   <label class="f">Libras netas<input class="inp" inputmode="decimal" id="f-lb" value="${esc(d.lb??"")}"></label>
   <label class="f">Factura de venta (FV)<input class="inp mono" id="f-fv" placeholder="FV10310" value="${esc(d.fv||"")}"></label>
   ${S.costos?`<label class="f">Valor de la factura (USD)<input class="inp" inputmode="decimal" id="f-fvv" value="${esc(c.fv_valor??"")}"></label><label class="f">Flete facturado al cliente (USD)<input class="inp" inputmode="decimal" id="f-fvf" value="${esc(c.fv_flete??"")}"></label>`:""}</div>`
-  :`<div class="o-info"><span>${fmtN(d.cajas)} cajas</span><span>Planta ${fmtN(d.kg_planta)} kg</span><span>Guía ${fmtN(d.kg_guia)} kg</span>${d.kg_cob?`<span>Cobrado ${fmtN(d.kg_cob)} kg</span>`:""}<span>${esc(d.fv||"Sin factura")}</span>${S.costos&&c.fv_valor?`<span>${usd(c.fv_valor)}</span>`:""}</div>`}`;
- const xf=S.costos?datosFactura(d):null;
+  :`<div class="o-info"><span>${fmtN(d.cajas)} cajas</span><span>Planta ${fmtN(d.kg_planta)} kg</span><span>Guía ${fmtN(d.kg_guia)} kg</span>${d.kg_cob?`<span>Cobrado ${fmtN(d.kg_cob)} kg</span>`:""}<span>${esc(d.fv||"Sin factura")}</span><span>Transporte: ${esc(txtTransp(d.transp))}</span>${S.costos&&c.fv_valor?`<span>${usd(c.fv_valor)}</span>`:""}</div>`}`;
+ const xf=S.costos?datosFactura(d,c):null;
+ if(xf?.esperaTRM)trmDe(d.fecha).then(x=>{if(dlg.open&&dlg._id===id){if(x)dlgDespacho(id);else{const e=$("#f-fac-falta");if(e)e.textContent="No se pudo consultar la TRM del día. Escríbela a mano."}}});
  const secF=S.costos?`<div class="sec-h"><h4 class="sec">Datos para facturar</h4>${xf&&!xf.falta?`<button class="btn sm pri" id="f-copfac">Copiar para Contabilidad</button>`:""}</div>
-  ${xf.falta?`<p class="muted small">${esc(xf.falta)}</p>`:`<div class="scroll"><table class="cmp-t"><thead><tr><th>Concepto</th><th class="num">Total US$</th><th class="num">Por libra</th></tr></thead><tbody>
+  ${xf.falta?`<p class="muted small" id="f-fac-falta">${esc(xf.falta)}</p>${xf.esperaTRM&&S.edita?trmManual(c):""}`:`<div class="scroll"><table class="cmp-t"><thead><tr><th>Concepto</th><th class="num">Total US$</th><th class="num">Por libra</th></tr></thead><tbody>
    <tr><td>Flete aéreo<span class="sub">Lo que cobrará ${esc(agNom(d.agencia))}: ${fmtN(xf.kg)} kg × (${fmtN(xf.t.xkg,2)} + FS ${fmtN(xf.t.fs,2)}) + cobros fijos</span></td><td class="num">${fmtN(xf.aereo,2)}</td><td class="num">${fmtN(xf.porLb(xf.aereo),3)}</td></tr>
-   <tr><td>Flete terrestre<span class="sub">${xf.minimo?`Mínimo de ${fmtN(xf.f.tlb,2)} por libra`:`Diferencia hasta ${fmtN(xf.f.flb,2)} por libra`}</span></td><td class="num">${fmtN(xf.terr,2)}</td><td class="num">${fmtN(xf.porLb(xf.terr),3)}</td></tr></tbody>
+   <tr><td>Flete terrestre<span class="sub">${xf.real?`${esc(empNom(d.transp.emp))}: ${cop(xf.real.cop)} ÷ TRM ${fmtN(xf.real.trm,2)} (${esc(xf.real.fuente)})`:xf.minimo?`Estimado: mínimo de ${fmtN(xf.f.tlb,2)} por libra (elige el transportista para usar el costo real)`:`Estimado: diferencia hasta ${fmtN(xf.f.flb,2)} por libra (elige el transportista para usar el costo real)`}</span></td><td class="num">${fmtN(xf.terr,2)}</td><td class="num">${fmtN(xf.porLb(xf.terr),3)}</td></tr></tbody>
    <tfoot><tr><td><b>Flete total</b> · ${fmtN(xf.lb)} lb</td><td class="num"><b>${fmtN(xf.total,2)}</b></td><td class="num"><b>${fmtN(xf.porLb(xf.total),3)}</b></td></tr></tfoot></table></div>
    ${xf.minimo?`<div class="al warn">El costo de la agencia supera ${fmtN(xf.f.flb,2)} por libra: el terrestre queda en ${fmtN(xf.f.tlb,2)} por libra y el flete total sube a ${fmtN(xf.porLb(xf.total),3)} por libra.</div>`:""}
-   <p class="muted small">Estimado con la tarifa pactada y el peso bruto de planta. Contabilidad factura libras × precio; estos valores son para discriminar el flete en la factura que va a la AUNAP.</p>`}`:"";
+   ${xf.real&&S.edita?trmManual(c):""}
+   <p class="muted small">Aéreo estimado con la tarifa pactada y el peso bruto de planta. Contabilidad factura libras × precio; estos valores son para discriminar el flete en la factura que va a la AUNAP.</p>`}`:"";
  const dx=d.dex||{};const sec4=`<div class="sec-h"><h4 class="sec">4. DEX</h4>${ed?`<label class="btn sm"><input type="file" accept="application/pdf" id="f-dexpdf" hidden>Subir DEX (PDF)</label>`:""}</div>
   ${dx.num?`<div class="o-info"><span>DEX <b class="mono">${esc(dx.num)}</b></span><span>${fecha(dx.fecha)}</span><span>${esc(dx.fv||"")}</span><span>${fmtN(dx.bultos)} bultos</span><span>${fmtN(dx.kg,2)} kg brutos</span>${S.costos&&c.dex_valor?`<span>${usd(c.dex_valor)} (FOB ${usd(c.dex_fob)} + fletes ${usd(c.dex_fletes)}) · TRM ${fmtN(c.dex_trm,2)}</span>`:""}</div>${ed?`<button class="linkbtn small" id="f-dexman">Corregir a mano</button>`:""}`
    :`<p class="muted small">${ed?"Sube el PDF del DEX cuando llegue; la app lo cruza con la factura y la guía.":"Aún no ha llegado."}${ed?` <button class="linkbtn" id="f-dexman">Escribirlo a mano</button>`:""}</p>`}`;
@@ -812,7 +824,8 @@ function dlgDespacho(id){const d=des().get(id);if(!d){toast("No encontré ese de
  if($("#f-copfac"))$("#f-copfac").onclick=async()=>{const t=textoFactura(d,xf);try{await navigator.clipboard.writeText(t);toast("Copiado. Pégalo en el correo o WhatsApp para Contabilidad.")}catch(e){const dd=$("#dlg2");dd.innerHTML=`<div class="dlg-h"><h3>Datos para facturar</h3></div><div class="dlg-b"><pre class="mail-pre">${esc(t)}</pre></div><div class="dlg-f"><button class="btn pri" id="cf-ok">Cerrar</button></div>`;$("#cf-ok").onclick=()=>dd.close();dd.showModal()}
   if(S.edita){const c=cos().get(id)||{};try{await DB.set(COL.cos,id,{...c,fact:{t:ahora(),e:ME(),n:MINOM(),lb:xf.lb,kg:xf.kg,aereo:xf.aereo,terr:xf.terr,total:xf.total,tarifa:xf.t?._id||null}})}catch(e){}}};
  if(!ed){if($("#f-rea"))$("#f-rea").onclick=ev=>guardando(ev.target,async()=>{await DB.set(COL.des,id,{...d,anulado:false,log:logTxt(d,"reactivó el despacho")});dlgDespacho(id)});bindFactura(id);return}
- $("#f-er").onclick=()=>dlgReserva(id);
+ $("#f-er").onclick=()=>dlgReserva(id);bindCamposTransp(d);
+ if($("#f-trm-ok"))$("#f-trm-ok").onclick=ev=>guardando(ev.target,async()=>{const v=numV("f-trm");const cc=cos().get(id)||{};await DB.set(COL.cos,id,{...cc,trm_fac:v||null});toast(v?"TRM guardada para este despacho.":"Se usará la TRM oficial del día.");dlgDespacho(id)});
  $("#f-mail").onclick=async()=>{const m=correoReserva(d);if(!m.para.length){toast("Esta agencia no tiene destinatarios. Agrégalos en Ajustes.",5000);return}
   abrirCorreo(mailto(m.para,m.cc,m.asunto,m.cuerpo));try{await DB.set(COL.des,id,{...des().get(id),correo:{t:ahora(),e:ME(),n:MINOM()},log:logTxt(des().get(id),"preparó el correo de reserva")})}catch(e){toast(e.message,5000)}if(!window.__DEMO)setTimeout(()=>dlgDespacho(id),400)};
  $("#f-resp").oninput=e=>{const r=leerRespuesta(e.target.value);if(r.guia)$("#f-g").value=r.guia;if(r.ship)$("#f-sh").value=r.ship;if(r.guia||r.ship)toast(`Leído: ${[r.guia&&"guía "+r.guia,r.ship&&"shipment "+r.ship].filter(Boolean).join(" · ")}${r.destino&&r.destino!==d.destino?` · OJO: el destino del correo es ${r.destino}`:""}`,5000)};
@@ -823,9 +836,9 @@ function dlgDespacho(id){const d=des().get(id);if(!d){toast("No encontré ese de
  bindFactura(id);
  $("#f-ok").onclick=ev=>guardando(ev.target,async()=>{const g=guiaNorm(val("f-g"));if(g&&!guiaOk(g))throw{message:"La guía debe tener el formato 000-00000000 (3 dígitos, guion, 8 dígitos)."};
   const otro=g&&[...des()].find(([k,x])=>k!==id&&!x.anulado&&x.guia===g);if(otro)throw{message:`La guía ${g} ya está en el despacho del ${fecha(otro[1].fecha)}.`};
-  const cur=des().get(id),n={...cur,guia:g,shipment:val("f-sh").toUpperCase(),cajas:numV("f-c"),lb:numV("f-lb"),kg_planta:numV("f-kp"),kg_guia:numV("f-kg"),fv:val("f-fv").toUpperCase().replace(/\s/g,"")};
+  const cur=des().get(id),n={...cur,guia:g,shipment:val("f-sh").toUpperCase(),cajas:numV("f-c"),lb:numV("f-lb"),kg_planta:numV("f-kp"),kg_guia:numV("f-kg"),fv:val("f-fv").toUpperCase().replace(/\s/g,""),transp:leerTransp()};
   if(g&&!cur.guia){n.guia_t=ahora();if(aerolDe(g)&&aerolDe(g)!==String(cur.aerolinea).toUpperCase())toast(`Ojo: la guía ${g} es de ${aerolDe(g)} y la reserva dice ${cur.aerolinea}.`,6000)}
-  const cambios=[["guía",cur.guia,n.guia],["shipment",cur.shipment,n.shipment],["cajas",cur.cajas,n.cajas],["libras",cur.lb,n.lb],["peso de planta",cur.kg_planta,n.kg_planta],["peso de la guía",cur.kg_guia,n.kg_guia],["factura",cur.fv,n.fv]].filter(([,a,b])=>String(a??"")!==String(b??"")).map(([t,a,b])=>`${t} ${a??"—"} → ${b??"—"}`);
+  const cambios=[["guía",cur.guia,n.guia],["shipment",cur.shipment,n.shipment],["cajas",cur.cajas,n.cajas],["libras",cur.lb,n.lb],["peso de planta",cur.kg_planta,n.kg_planta],["peso de la guía",cur.kg_guia,n.kg_guia],["factura",cur.fv,n.fv],["transporte",txtTransp(cur.transp),txtTransp(n.transp)]].filter(([,a,b])=>String(a??"")!==String(b??"")).map(([t,a,b])=>`${t} ${a??"—"} → ${b??"—"}`);
   if(cambios.length){n.log=logTxt(cur,"cambió "+cambios.join("; "));await DB.set(COL.des,id,n)}
   if(S.costos){const cc=cos().get(id)||{},nc={...cc,fv_valor:numV("f-fvv"),fv_flete:numV("f-fvf")};if(nc.fv_valor!==cc.fv_valor||nc.fv_flete!==cc.fv_flete)await DB.set(COL.cos,id,nc)}
   toast("Despacho guardado.");dlgDespacho(id)})}
@@ -924,22 +937,24 @@ function subirDoc(){const i=document.createElement("input");i.type="file";i.acce
 
 /* ---------- Tarifario ---------- */
 function vTarifario(){const w=cargando(COL.tar,COL.cfg);if(w)return w;const f=S.ft,h=hoy();
- const L=[...tars()].filter(([,t])=>f.ver==="todas"||(f.ver==="cotizaciones"?t.tipo==="cotizacion":t.tipo!=="cotizacion"&&vigente(t,h)))
+ const pest=`<div class="row hrow"><h2 style="color:var(--brand)">Tarifario</h2><span class="spacer"></span>${S.edita?(f.clase==="terrestre"?`<button class="btn pri" id="t-nterr">Nueva tarifa de transporte</button>`:`<button class="btn" id="t-cot">Nueva cotización</button><button class="btn pri" id="t-nueva">Nueva tarifa pactada</button>`):""}</div>
+ <div class="filtros tabs2">${[["agencias","Agencias de carga"],["terrestre","Transporte terrestre"]].map(([k,t])=>`<button class="fbtn${(f.clase||"agencias")===k?" on":""}" data-cl="${k}">${t}</button>`).join("")}</div>`;
+ if(f.clase==="terrestre")return pest+vTarTerr();
+ const L=[...tars()].filter(([,t])=>t.clase!=="terrestre").filter(([,t])=>f.ver==="todas"||(f.ver==="cotizaciones"?t.tipo==="cotizacion":t.tipo!=="cotizacion"&&vigente(t,h)))
   .filter(([,t])=>coincide(`${agNom(t.agencia)} ${t.aerolinea} ${t.origen} ${t.destino} ${LUG[t.origen]||""} ${LUG[t.destino]||""} ${t.fuente||""} ${t.nota||""}`,f.q))
   .sort((a,b)=>`${a[1].origen}${a[1].destino}${a[1].agencia}${a[1].aerolinea}`.localeCompare(`${b[1].origen}${b[1].destino}${b[1].agencia}${b[1].aerolinea}`)||String(b[1].desde).localeCompare(String(a[1].desde)));
  const vig=t=>t.tipo==="cotizacion"?chip("Cotización","info"):vigente(t,h)?chip("Vigente","ok"):t.desde>h?chip("Futura","info"):chip("Vencida","");
  const ot=t=>(t.otros||[]).map(o=>`${esc(o.n)} ${fmtN(o.v,2)}`).join("<br>")||"—";
- return`<div class="row hrow"><h2 style="color:var(--brand)">Tarifario</h2><span class="spacer"></span>${S.edita?`<button class="btn" id="t-cot">Nueva cotización</button><button class="btn pri" id="t-nueva">Nueva tarifa pactada</button>`:""}</div>
- <p class="muted small">Valores en dólares. Tarifa y fuel por kg cobrado; due carrier, due agent, elaboración del DEX y otros cobros, por despacho. La app compara cada factura con la tarifa vigente en la fecha del despacho.</p>
+ return pest+`<p class="muted small">Valores en dólares. Tarifa y fuel por kg cobrado; due carrier, due agent, elaboración del DEX y otros cobros, por despacho. La app compara cada factura con la tarifa vigente en la fecha del despacho.</p>
  <div class="filtros">${[["vigentes","Vigentes"],["cotizaciones","Cotizaciones"],["todas","Todas (con historial)"]].map(([k,t])=>`<button class="fbtn${f.ver===k?" on":""}" data-v="${k}">${t}</button>`).join("")}</div>
  <div class="tools"><input class="inp" id="t-q" placeholder="Ruta, ciudad, agencia o aerolínea (ej.: MED DXB)" value="${esc(f.q)}"></div>
  ${L.length?`<div class="panel scroll" style="padding:0"><table class="lista tar"><thead><tr><th>Ruta</th><th>Agencia · Aerolínea</th><th>Vigencia</th><th class="num">Tarifa/kg</th><th class="num">FS/kg</th><th class="num">Due carrier</th><th class="num">Due agent</th><th class="num">DEX</th><th>Otros</th></tr></thead><tbody>
  ${L.map(([id,t])=>`<tr data-t="${id}"><td><b>${esc(t.origen)}-${esc(t.destino)}</b><span class="sub">${esc(LUG[t.destino]||"")}</span></td><td>${esc(agNom(t.agencia))}<span class="sub">${esc(t.aerolinea)}</span></td><td>${vig(t)}<span class="sub">${fecha(t.desde)}${t.hasta?" a "+fecha(t.hasta):""}</span></td>
  <td class="num">${fmtN(t.xkg,2)}</td><td class="num">${fmtN(t.fs,2)}</td><td class="num">${fmtN(t.dc,2)}</td><td class="num">${fmtN(t.da,2)}</td><td class="num">${fmtN(t.dex,2)}</td><td class="small">${ot(t)}</td></tr>`).join("")}</tbody></table></div>`
  :`<div class="panel empty">${tars().size?"No hay tarifas con este filtro.":S.edita?"Aún no hay tarifas. Puedes cargarlas en Ajustes › Datos iniciales, o crearlas aquí.":"Aún no hay tarifas."}</div>`}`}
-function bindTar(){const v=$("#view");if(!$("#t-q"))return;v.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{S.ft.ver=b.dataset.v;render()});
+function bindTar(){const v=$("#view");v.querySelectorAll("[data-cl]").forEach(b=>b.onclick=()=>{S.ft.clase=b.dataset.cl;S.ft.q="";render()});if($("#t-nterr"))$("#t-nterr").onclick=()=>dlgTerr(null);if(!$("#t-q"))return;v.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{S.ft.ver=b.dataset.v;render()});
  $("#t-q").oninput=e=>{S.ft.q=e.target.value;clearTimeout(S.qT);S.qT=setTimeout(()=>{const p=e.target.selectionStart;render();const i=$("#t-q");i.focus();i.setSelectionRange(p,p)},250)};
- v.querySelectorAll("[data-t]").forEach(x=>x.onclick=()=>dlgTarifa(x.dataset.t));if($("#t-nueva"))$("#t-nueva").onclick=()=>dlgTarifa(null,"pactada");if($("#t-cot"))$("#t-cot").onclick=()=>dlgTarifa(null,"cotizacion")}
+ v.querySelectorAll("[data-t]").forEach(x=>x.onclick=()=>abrirPend(x.dataset.t));if($("#t-nueva"))$("#t-nueva").onclick=()=>dlgTarifa(null,"pactada");if($("#t-cot"))$("#t-cot").onclick=()=>dlgTarifa(null,"cotizacion")}
 /* Cambio de tarifa pactada: queda marcado para que Gerencia lo revise (campana y aviso al celular) */
 const CAMPT=[["xkg","tarifa/kg"],["fs","FS/kg"],["dc","due carrier"],["da","due agent"],["dex","DEX"],["desde","vigente desde"],["hasta","vigente hasta"],["aerolinea","aerolínea"],["origen","origen"],["destino","destino"],["agencia","agencia"]];
 function difTarifa(a,b){const L=CAMPT.filter(([k])=>String(a[k]??"")!==String(b[k]??"")).map(([k,t])=>`${t} ${a[k]??"—"} → ${b[k]??"—"}`);
@@ -970,7 +985,7 @@ function dlgTarifa(id,tipo){const t=id?tars().get(id):{tipo,origen:"MED",destino
   const dst=val("t-d").toUpperCase();if(!/^[A-Z]{3}$/.test(dst))throw{message:"El destino debe ser el código de 3 letras del aeropuerto (MIA, LAX, DXB…)."};if(!(numV("t-x")>0))throw{message:"Indica la tarifa por kg."};
   const ots=[...dlg.querySelectorAll("[data-on]")].map(i=>({n:i.value.trim(),v:numTxt(dlg.querySelector(`[data-ov="${i.dataset.on}"]`).value)})).filter(o=>o.n&&o.v>0);
   return{agencia:val("t-ag"),aerolinea:val("t-ae"),origen:val("t-o"),destino:dst,desde:de,hasta:ha||null,xkg:n("t-x"),fs:n("t-fs"),dc:n("t-dc"),da:n("t-da"),dex:n("t-dx"),otros:ots,fuente:val("t-fu"),nota:val("t-no")}};
- const choca=(n,excl)=>[...tars()].find(([k,x])=>k!==excl&&x.tipo!=="cotizacion"&&x.agencia===n.agencia&&x.aerolinea===n.aerolinea&&x.origen===n.origen&&x.destino===n.destino&&(!x.hasta||x.hasta>=n.desde)&&(!n.hasta||n.hasta>=x.desde));
+ const choca=(n,excl)=>[...tars()].find(([k,x])=>k!==excl&&x.clase!=="terrestre"&&x.tipo!=="cotizacion"&&x.agencia===n.agencia&&x.aerolinea===n.aerolinea&&x.origen===n.origen&&x.destino===n.destino&&(!x.hasta||x.hasta>=n.desde)&&(!n.hasta||n.hasta>=x.desde));
  $("#t-ok").onclick=ev=>guardando(ev.target,async()=>{const n={...t,...leer(),tipo:t.tipo||"pactada"};if(!id){n.creada=ahora();n.por=ME();n.porN=MINOM()}
   if(n.tipo!=="cotizacion"){const c=choca(n,id);if(c)throw{message:`Se cruza con otra tarifa pactada de la misma ruta (desde ${fecha(c[1].desde)}). Usa «Nueva vigencia» o ajusta las fechas.`}}
   const tx=id?difTarifa(t,n):"tarifa pactada nueva";if(n.tipo!=="cotizacion"&&tx)n.aviso=avisoTar(n,tx);
@@ -978,6 +993,93 @@ function dlgTarifa(id,tipo){const t=id?tars().get(id):{tipo,origen:"MED",destino
  if($("#t-ver"))$("#t-ver").onclick=ev=>guardando(ev.target,async()=>{const n={...leer(),tipo:"pactada",creada:ahora(),por:ME()};if(n.desde<=t.desde)throw{message:`La nueva vigencia debe empezar después del ${fecha(t.desde)}. Cambia «Vigente desde».`};
   await DB.set(COL.tar,id,{...t,hasta:addD(n.desde,-1)});n.hasta=null;n.aviso=avisoTar(n,`nueva vigencia desde ${fecha(n.desde)}: ${difTarifa(t,n)||"mismos valores"}`);await DB.set(COL.tar,nid("T-"),n);toast(`La tarifa anterior queda hasta el ${fecha(addD(n.desde,-1))}.`,5000);dlg.close()});
  if($("#t-pac"))$("#t-pac").onclick=ev=>guardando(ev.target,async()=>{const n={...t,...leer(),tipo:"pactada"};const c=choca(n,id);if(c)throw{message:`Ya hay una tarifa pactada vigente para esta ruta desde ${fecha(c[1].desde)}. Ciérrala primero con «Nueva vigencia».`};n.aviso=avisoTar(n,"cotización convertida en tarifa pactada");await DB.set(COL.tar,id,n);toast("Ahora es tarifa pactada.");dlg.close()})}
+
+/* ---------- Transporte terrestre (25 dic) ----------
+   Empresas de transporte (incluida «Belmira – propio»), cada una con sus conductores y placas: log_config/transporte.
+   Tarifas por viaje en pesos, por empresa y aeropuerto, con vigencia: log_tarifas con clase "terrestre" (planta no las ve; cada cambio avisa a Gerencia). */
+const TRANSP=()=>{const l=cfg().get("transporte")?.empresas;return Array.isArray(l)?l:[]};
+const empNom=id=>TRANSP().find(e=>e.id===id)?.nombre||id||"—";
+const AEROP=["MED","BOG"];
+const cop=n=>n==null||isNaN(n)?"—":"$ "+fmtN(n,0);
+function tarTerr(emp,dst,f){const L=[...tars()].filter(([,t])=>t.clase==="terrestre"&&t.transportista===emp&&t.destino===dst&&vigente(t,f||hoy()));
+ L.sort((a,b)=>String(b[1].desde||"").localeCompare(String(a[1].desde||"")));return L[0]||null}
+/* TRM oficial del día (Superintendencia Financiera; es la que publica el Banco de la República), desde datos.gov.co */
+const TRMC={},TRMP={};
+function trmDe(f){if(TRMC[f])return Promise.resolve(TRMC[f]);if(TRMP[f])return TRMP[f];
+ const u="https://www.datos.gov.co/resource/32sa-8pi3.json?$select=valor,vigenciadesde&$where="+encodeURIComponent(`vigenciadesde<='${f}T00:00:00.000'`)+"&$order="+encodeURIComponent("vigenciadesde DESC")+"&$limit=1";
+ return TRMP[f]=withTimeout(fetch(u),8000).then(r=>r.json()).then(j=>{const v=+j?.[0]?.valor;if(v>0)TRMC[f]={v,desde:String(j[0].vigenciadesde).slice(0,10)};return TRMC[f]||null}).catch(()=>null)}
+/* Terrestre real de un despacho, en dólares, si ya se eligió el transportista */
+function terrestreReal(d,c){const emp=d.transp?.emp;if(!emp)return null;const tt=tarTerr(emp,d.origen,d.fecha);
+ if(!tt)return{falta:`No hay tarifa vigente de ${empNom(emp)} hacia ${d.origen}. Agrégala en Tarifario › Transporte terrestre.`};
+ const man=+c?.trm_fac||0,of=TRMC[d.fecha];const trm=man||of?.v||0;
+ if(!trm)return{falta:"Consultando la TRM del día…",esperaTRM:true,tt};
+ return{cop:+tt[1].valor,trm,fuente:man?"escrita a mano":`oficial del ${fecha(of.desde)}`,usd:r2(tt[1].valor/trm),tt}}
+
+/* Tarifario › Transporte terrestre */
+function vTarTerr(){const f=S.ft,h=hoy();
+ const L=[...tars()].filter(([,t])=>t.clase==="terrestre").filter(([,t])=>f.ver==="todas"||vigente(t,h))
+  .filter(([,t])=>coincide(`${empNom(t.transportista)} ${t.destino} ${LUG[t.destino]||""} ${t.fuente||""}`,f.q))
+  .sort((a,b)=>`${empNom(a[1].transportista)}${a[1].destino}`.localeCompare(`${empNom(b[1].transportista)}${b[1].destino}`)||String(b[1].desde).localeCompare(String(a[1].desde)));
+ return`<p class="muted small">Valor por viaje en pesos, de la planta al aeropuerto. Para el transporte propio se usa un valor de referencia como si fuera de un tercero. En la factura se pasa a dólares con la TRM del día.</p>
+ <div class="filtros">${[["vigentes","Vigentes"],["todas","Todas (con historial)"]].map(([k,t])=>`<button class="fbtn${(f.ver==="todas"?"todas":"vigentes")===k?" on":""}" data-v="${k}">${t}</button>`).join("")}</div>
+ <div class="tools"><input class="inp" id="t-q" placeholder="Transportista o aeropuerto" value="${esc(f.q)}"></div>
+ ${L.length?`<div class="panel scroll" style="padding:0"><table class="lista tar"><thead><tr><th>Transportista</th><th>Hasta</th><th>Vigencia</th><th class="num">Valor por viaje</th><th>Fuente</th></tr></thead><tbody>
+ ${L.map(([id,t])=>`<tr data-t="${id}"><td><b>${esc(empNom(t.transportista))}</b>${TRANSP().find(e=>e.id===t.transportista)?.propio?`<span class="sub">Propio (valor de referencia)</span>`:""}</td><td>${esc(t.destino)}<span class="sub">Aeropuerto de ${esc(LUG[t.destino]||t.destino)}</span></td>
+ <td>${vigente(t,h)?chip("Vigente","ok"):t.desde>h?chip("Futura","info"):chip("Vencida","")}<span class="sub">${fecha(t.desde)}${t.hasta?" a "+fecha(t.hasta):""}</span>${t.aviso&&!t.aviso.visto?` ${chip("Sin revisar","warn")}`:""}</td><td class="num">${cop(t.valor)}</td><td class="small">${esc(t.fuente||"")}</td></tr>`).join("")}</tbody></table></div>`
+ :`<div class="panel empty">${TRANSP().length?"Aún no hay tarifas de transporte.":"Primero agrega las empresas de transporte en Ajustes › Transporte terrestre."}</div>`}`}
+function dlgTerr(id){const t=id?tars().get(id):{clase:"terrestre",tipo:"pactada",transportista:TRANSP()[0]?.id,destino:"MED",desde:hoy()};const ed=S.edita;
+ if(!TRANSP().length&&!id){toast("Primero agrega las empresas de transporte en Ajustes.",5000);return}
+ abrir(id?"Tarifa de transporte":"Nueva tarifa de transporte",`<fieldset ${ed?"":"disabled"} class="fs0"><div class="fgrid">
+  <label class="f">Transportista<select class="inp" id="tt-e">${TRANSP().map(e=>`<option value="${esc(e.id)}"${e.id===t.transportista?" selected":""}>${esc(e.nombre)}${e.propio?" (propio)":""}</option>`).join("")}</select></label>
+  <label class="f">Hasta el aeropuerto de<select class="inp" id="tt-d">${optsLug(t.destino,AEROP)}</select></label>
+  <label class="f">Valor por viaje (pesos)<input class="inp" inputmode="numeric" id="tt-v" value="${esc(t.valor??"")}"></label>
+  <label class="f">Vigente desde<input class="inp" type="date" id="tt-de" value="${esc(t.desde||"")}"></label>
+  <label class="f wide">Fuente (quién la negoció, correo o cotización)<input class="inp" id="tt-fu" value="${esc(t.fuente||"")}"></label>
+  <label class="f wide">Nota<input class="inp" id="tt-no" value="${esc(t.nota||"")}"></label></div></fieldset>
+  ${t.aviso&&!t.aviso.visto?`<div class="al warn">Cambio sin revisar por Gerencia: ${esc(t.aviso.txt)} (${esc(persona(t.aviso.e,t.aviso.n))}).${S.rol==="admin"?` <button class="btn sm" id="tt-vis">Marcar como revisado</button>`:""}</div>`:""}
+  ${t.hasta?`<p class="muted small">Vigente hasta el ${fecha(t.hasta)}.</p>`:""}`,
+  ed?`${id?`<button class="btn izq" id="tt-ver">Nuevo valor desde…</button>`:""}<button class="btn" data-cerrar>Cancelar</button><button class="btn pri" id="tt-ok">Guardar</button>`:`<button class="btn" data-cerrar>Cerrar</button>`);
+ if($("#tt-vis"))$("#tt-vis").onclick=ev=>guardando(ev.target,async()=>{await DB.set(COL.tar,id,{...tars().get(id),aviso:{...t.aviso,visto:true,por:ME(),vt:ahora()}});toast("Cambio revisado.");dlg.close()});
+ if(!ed)return;
+ const leer=()=>{const v=numV("tt-v"),de=val("tt-de");if(!(v>0))throw{message:"Escribe el valor por viaje en pesos."};if(!de)throw{message:"Indica desde cuándo rige."};
+  return{clase:"terrestre",tipo:"pactada",transportista:val("tt-e"),destino:val("tt-d"),valor:v,desde:de,fuente:val("tt-fu"),nota:val("tt-no")}};
+ const choca=(n,excl)=>[...tars()].find(([k,x])=>k!==excl&&x.clase==="terrestre"&&x.transportista===n.transportista&&x.destino===n.destino&&(!x.hasta||x.hasta>=n.desde)&&(!n.hasta||n.hasta>=x.desde));
+ const aviso=(n,tx)=>({t:ahora(),e:ME(),n:MINOM(),txt:`Transporte ${empNom(n.transportista)} · planta-${n.destino}: ${tx}`,visto:S.rol==="admin"});
+ $("#tt-ok").onclick=ev=>guardando(ev.target,async()=>{const n={...t,...leer(),hasta:t.hasta||null};if(!id){n.creada=ahora();n.por=ME();n.porN=MINOM()}
+  const c=choca(n,id);if(c)throw{message:`Ya hay una tarifa de ese transportista hacia ${n.destino} desde ${fecha(c[1].desde)}. Usa «Nuevo valor desde…».`};
+  const tx=id?[["valor",cop(t.valor),cop(n.valor)],["desde",fecha(t.desde),fecha(n.desde)],["transportista",empNom(t.transportista),empNom(n.transportista)],["aeropuerto",t.destino,n.destino]].filter(([,a,b])=>a!==b).map(([k,a,b])=>`${k} ${a} → ${b}`).join("; "):`tarifa nueva ${cop(n.valor)} por viaje`;
+  if(tx)n.aviso=aviso(n,tx);await DB.set(COL.tar,id||nid("T-"),n);toast("Tarifa guardada.");dlg.close()});
+ if($("#tt-ver"))$("#tt-ver").onclick=ev=>guardando(ev.target,async()=>{const n={...leer(),creada:ahora(),por:ME(),porN:MINOM(),hasta:null};if(n.desde<=t.desde)throw{message:`El nuevo valor debe regir después del ${fecha(t.desde)}. Cambia «Vigente desde».`};
+  await DB.set(COL.tar,id,{...t,hasta:addD(n.desde,-1)});n.aviso=aviso(n,`nuevo valor desde ${fecha(n.desde)}: ${cop(t.valor)} → ${cop(n.valor)}`);await DB.set(COL.tar,nid("T-"),n);toast(`El valor anterior queda hasta el ${fecha(addD(n.desde,-1))}.`,5000);dlg.close()})}
+
+/* Ajustes › Transporte terrestre: empresas, conductores y placas */
+function panelTransp(){const L=TRANSP();return`<div class="panel"><h3>Transporte terrestre</h3><p class="muted small">Empresas de transporte con sus conductores y placas. «Belmira – propio» es el transporte de la empresa.</p>
+ ${L.map(e=>`<div class="ag-it"><div><b>${esc(e.nombre)}</b>${e.propio?` <span class="chip">propio</span>`:""}<span class="sub">${(e.conductores||[]).length} conductor(es) · ${(e.placas||[]).length} placa(s)</span></div>${S.edita?`<button class="btn sm" data-emp="${esc(e.id)}">Editar</button>`:""}</div>`).join("")||`<p class="muted small">Aún no hay empresas.</p>`}
+ ${S.edita?`<button class="btn sm" id="a-emp">Agregar empresa</button>`:""}</div>`}
+function bindTransp(){document.querySelectorAll("[data-emp]").forEach(b=>b.onclick=()=>dlgEmpresa(b.dataset.emp));if($("#a-emp"))$("#a-emp").onclick=()=>dlgEmpresa(null)}
+function dlgEmpresa(id){const L=TRANSP(),e=id?L.find(x=>x.id===id):{id:"",nombre:"",propio:false,conductores:[],placas:[]};
+ abrir(id?"Editar empresa de transporte":"Nueva empresa de transporte",`<div class="fgrid"><label class="f">Nombre<input class="inp" id="em-n" value="${esc(e.nombre)}"></label>
+  <label class="f chk"><input type="checkbox" id="em-p"${e.propio?" checked":""}> Es transporte propio</label>
+  <label class="f wide">Conductores: uno por línea, «nombre; cédula; celular»<textarea id="em-c" rows="5" placeholder="Juan Pérez; 71234567; 3001234567">${esc((e.conductores||[]).map(c=>[c.nombre,c.cc,c.cel].filter(Boolean).join("; ")).join("\n"))}</textarea></label>
+  <label class="f wide">Placas: una por línea<textarea id="em-pl" rows="3" placeholder="ABC123">${esc((e.placas||[]).join("\n"))}</textarea></label></div>`,
+  `<button class="btn" data-cerrar>Cancelar</button><button class="btn pri" id="em-ok">Guardar</button>`);
+ $("#em-ok").onclick=ev=>guardando(ev.target,async()=>{const n=val("em-n");if(!n)throw{message:"Escribe el nombre de la empresa."};
+  const conds=val("em-c").split("\n").map(l=>l.split(/[;\t]/).map(x=>x.trim())).filter(x=>x[0]).map(([nombre,cc,cel])=>({nombre,cc:(cc||"").replace(/[^\dA-Za-z]/g,""),cel:(cel||"").replace(/[^\d+]/g,"")}));
+  const placas=[...new Set(val("em-pl").split(/[\n,;]+/).map(x=>x.toUpperCase().replace(/[^A-Z0-9]/g,"")).filter(Boolean))];
+  const nueva={id:id||nid("E-"),nombre:n,propio:$("#em-p").checked,conductores:conds,placas};
+  await DB.set(COL.cfg,"transporte",{empresas:id?L.map(x=>x.id===id?nueva:x):[...L,nueva]});toast("Empresa guardada.");dlg.close()})}
+/* Campos de transporte en la ficha del despacho */
+function camposTransp(d){const L=TRANSP(),emp=d.transp?.emp||"",e=L.find(x=>x.id===emp);
+ const conds=e?.conductores||[],placas=e?.placas||[];
+ return`<label class="f">Transportista<select class="inp" id="f-emp"><option value="">— Elegir —</option>${L.map(x=>`<option value="${esc(x.id)}"${x.id===emp?" selected":""}>${esc(x.nombre)}${x.propio?" (propio)":""}</option>`).join("")}</select>${L.length?"":`<span class="hint">Agrega las empresas en Ajustes</span>`}</label>
+  <label class="f">Conductor<select class="inp" id="f-cond"><option value="">— Elegir —</option>${conds.map((c,i)=>`<option value="${i}"${c.cc&&c.cc===d.transp?.cond?.cc||(!c.cc&&c.nombre===d.transp?.cond?.nombre)?" selected":""}>${esc(c.nombre)}${c.cc?" · "+esc(c.cc):""}</option>`).join("")}</select></label>
+  <label class="f">Placa<select class="inp" id="f-placa"><option value="">— Elegir —</option>${placas.map(p=>`<option${p===d.transp?.placa?" selected":""}>${esc(p)}</option>`).join("")}</select></label>`}
+function bindCamposTransp(d){const s=$("#f-emp");if(!s)return;s.onchange=()=>{const e=TRANSP().find(x=>x.id===s.value);
+ $("#f-cond").innerHTML=`<option value="">— Elegir —</option>`+(e?.conductores||[]).map((c,i)=>`<option value="${i}">${esc(c.nombre)}${c.cc?" · "+esc(c.cc):""}</option>`).join("");
+ $("#f-placa").innerHTML=`<option value="">— Elegir —</option>`+(e?.placas||[]).map(p=>`<option>${esc(p)}</option>`).join("")}}
+function leerTransp(){const s=$("#f-emp");if(!s||!s.value)return null;const e=TRANSP().find(x=>x.id===s.value);const ci=$("#f-cond").value;const c=ci!==""?e?.conductores?.[+ci]:null;
+ return{emp:s.value,cond:c?{nombre:c.nombre,cc:c.cc||"",cel:c.cel||""}:null,placa:$("#f-placa").value||""}}
+const txtTransp=t=>t?.emp?`${empNom(t.emp)}${t.cond?` · ${t.cond.nombre}${t.cond.cc?" (CC "+t.cond.cc+")":""}`:""}${t.placa?" · "+t.placa:""}`:"—";
 
 /* ===== Avisos de la app (notificaciones al celular o PC, aunque la app esté cerrada) ===== */
 const AV={pub:"BByXhC1kCP3BUeE2hIszSsv1AEiZNOltUbNCuInjPW_EN-YeqBmeo2r5DQwMP6Qvndi7FonVttlgbYb0GK-lWyE",
@@ -1014,7 +1116,7 @@ function filasControl(){const R=[];
   const K=fa?comparar(fa,tarifaDe(id)):null;
   R.push({id,src:"app",fecha:d.fecha,fv:d.fv||"",guia:d.guia||"",agencia:agNom(d.agencia),aerolinea:d.aerolinea||aerolDe(d.guia),ruta:ruta(d),cajas:d.cajas,kg:d.kg_guia,kgc:fa?.kg||null,
    valor:c.fv_valor,dex:d.dex?.num||"",fdex:d.dex?.fecha||"",fe:fa?.num||"",trm:fa?.trm,vr:fa?r2(K.cob):null,flete:fa?r2(g.flete):null,da:fa?r2(g.da):null,dc:fa?r2(g.dc):null,docdex:fa?r2(g.dex):null,otros:fa?r2(g.otros):null,
-   demas:K&&K.pac!=null?K.demas:null,est:estado(d)[0],nota:c.fa?.nota?.valor||null,reclamo:c.fa?.reclamo||null})}
+   demas:K&&K.pac!=null?K.demas:null,terr:c.fact?.terr??null,est:estado(d)[0],nota:c.fa?.nota?.valor||null,reclamo:c.fa?.reclamo||null})}
  const ya=new Set(R.flatMap(r=>[r.fv&&"f"+r.fv.replace(/\D/g,""),r.guia&&"g"+r.guia].filter(Boolean)));
  /* Histórico compacto: cada fila es una lista en el orden de m.c (ahorra ~40 % frente a objetos) */
  const HC="f,fv,g,cj,lb,v,dex,fd,fe,vr,ae,da,dc,dd,kg,kf".split(",");
@@ -1043,10 +1145,10 @@ function vControl(){if(!S.hisOn){S.hisOn=1;DB.on(COL.his,()=>{if(!dlg.open&&S.vi
  ${G.size?`<details class="panel"><summary><b>Promedios por agencia y aerolínea</b></summary><div class="scroll"><table class="lista"><thead><tr><th>Agencia · Aerolínea</th><th class="num">Despachos</th><th class="num">Kg cobrados</th><th class="num">Flete+FS por kg</th><th class="num">Todo por kg</th></tr></thead><tbody>
  ${[...G].sort((a,b)=>b[1].n-a[1].n).map(([k,g])=>`<tr><td>${esc(k)}</td><td class="num">${g.n}</td><td class="num">${fmtN(g.kg)}</td><td class="num">${fmtN(g.fl/g.kg,3)}</td><td class="num">${fmtN(g.vr/g.kg,3)}</td></tr>`).join("")}</tbody></table></div></details>`:""}
  <p class="count">${R.length} fila${R.length===1?"":"s"}${DB.docs(COL.his).size?" · incluye el histórico del Excel":""}</p>
- <div class="panel scroll" style="padding:0"><table class="lista ctl"><thead><tr><th>Fecha</th><th>Factura</th><th>Guía</th><th>Agencia · Aerolínea</th><th class="num">Cajas</th><th class="num">Kg guía</th><th class="num">Kg cobrados</th><th>DEX</th><th>Fact. agencia</th><th class="num">Flete+FS</th><th class="num">Fijos</th><th class="num">Antes de IVA</th><th class="num">USD/kg</th><th>Estado</th></tr></thead><tbody>
+ <div class="panel scroll" style="padding:0"><table class="lista ctl"><thead><tr><th>Fecha</th><th>Factura</th><th>Guía</th><th>Agencia · Aerolínea</th><th class="num">Cajas</th><th class="num">Kg guía</th><th class="num">Kg cobrados</th><th>DEX</th><th>Fact. agencia</th><th class="num">Flete+FS</th><th class="num">Fijos</th><th class="num">Antes de IVA</th><th class="num">Terrestre</th><th class="num">USD/kg</th><th>Estado</th></tr></thead><tbody>
  ${lim.map(r=>{const kg=r.kgc||r.kg;const dk=r.kg&&r.kgc&&Math.abs(r.kg-r.kgc)>TOL_KG;return`<tr${r.id?` data-d="${r.id}"`:""} class="${r.src==="his"?"his":""}"><td class="mono">${fecha(r.fecha)}</td><td class="mono">${esc(r.fv)}</td><td class="mono">${esc(r.guia)}</td><td>${esc(r.agencia)}<span class="sub">${esc(r.aerolinea)}${r.ruta?" · "+esc(r.ruta):""}</span></td>
  <td class="num">${fmtN(r.cajas)}</td><td class="num">${fmtN(r.kg)}</td><td class="num${dk?" rojo":""}">${fmtN(r.kgc)}</td><td class="mono small">${esc(r.dex)}<span class="sub">${r.fdex?fecha(r.fdex):""}</span></td><td class="mono small">${esc(r.fe)}</td>
- <td class="num">${fmtN(r.flete,2)}</td><td class="num">${r.vr!=null&&r.flete!=null?fmtN(r.vr-r.flete,2):"—"}</td><td class="num">${fmtN(r.vr,2)}${r.demas>TOL_USD?`<span class="sub rojo">+${fmtN(r.demas,2)} de más</span>`:""}</td><td class="num">${r.vr&&kg?fmtN(r.vr/kg,3):"—"}</td><td class="small">${esc(r.est)}</td></tr>`}).join("")}</tbody></table></div>
+ <td class="num">${fmtN(r.flete,2)}</td><td class="num">${r.vr!=null&&r.flete!=null?fmtN(r.vr-r.flete,2):"—"}</td><td class="num">${fmtN(r.vr,2)}${r.demas>TOL_USD?`<span class="sub rojo">+${fmtN(r.demas,2)} de más</span>`:""}</td><td class="num">${fmtN(r.terr,2)}</td><td class="num">${r.vr&&kg?fmtN((r.vr+(r.terr||0))/kg,3):"—"}</td><td class="small">${esc(r.est)}</td></tr>`}).join("")}</tbody></table></div>
  ${R.length>lim.length?`<button class="btn mas" id="c-mas">Ver más</button>`:""}`}
 function bindCon(){const v=$("#view");if(!$("#c-q"))return;$("#c-de").onchange=e=>{S.fc.desde=e.target.value;render()};$("#c-ha").onchange=e=>{S.fc.hasta=e.target.value;render()};
  v.querySelectorAll("[data-rg]").forEach(b=>b.onclick=()=>{Object.assign(S.fc,rango(b.dataset.rg));render()});$("#c-ag").onchange=e=>{S.fc.ag=e.target.value;render()};
@@ -1056,10 +1158,10 @@ function bindCon(){const v=$("#view");if(!$("#c-q"))return;$("#c-de").onchange=e
   const R=filtrarC(filasControl());
   const filas=R.map(r=>{const kg=r.kgc||r.kg;return{"Fecha":r.fecha,"# Factura":r.fv,"Guía aérea":r.guia,"Agencia":r.agencia,"Aerolínea":r.aerolinea,"Ruta":r.ruta,"Cajas":r.cajas??null,"Peso guía (kg)":r.kg??null,"Kg cobrados agencia":r.kgc??null,
    "Valor factura USD":r.valor??null,"DEX":r.dex,"Fecha DEX":r.fdex,"Factura agencia":r.fe,"TRM agencia":r.trm??null,"Flete + FS USD":r.flete??null,"Due agent USD":r.da??null,"Due carrier USD":r.dc??null,"Elaboración DEX USD":r.docdex??null,"Otros USD":r.otros??null,
-   "Antes de IVA USD":r.vr??null,"USD por kg":r.vr&&kg?r2(r.vr/kg*1000)/1000:null,"Cobrado de más USD":r.demas??null,"Nota crédito pedida USD":r.reclamo??null,"Nota crédito recibida USD":r.nota??null,"Estado":r.est}});
+   "Antes de IVA USD":r.vr??null,"Terrestre USD":r.terr??null,"USD por kg (agencia + terrestre)":r.vr&&kg?Math.round((r.vr+(r.terr||0))/kg*1000)/1000:null,"Cobrado de más USD":r.demas??null,"Nota crédito pedida USD":r.reclamo??null,"Nota crédito recibida USD":r.nota??null,"Estado":r.est}});
   const ws=X.utils.json_to_sheet(filas);ws["!cols"]=Object.keys(filas[0]||{}).map(k=>({wch:Math.max(10,k.length+2)}));const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Control");
   X.writeFile(wb,`Control exportaciones ${f.desde||"inicio"} a ${f.hasta||"hoy"}.xlsx`)}catch(e){toast(e.message||"No se pudo generar el Excel.",5000)}finally{b.disabled=false}}}
-let xlsxP=null;const cargarXLSX=()=>xlsxP||(xlsxP=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";s.onload=()=>res(window.XLSX);s.onerror=()=>{xlsxP=null;rej({message:"No se pudo cargar el generador de Excel. Revisa la conexión."})};document.head.appendChild(s)}));
+let xlsxP=null;const cargarXLSX=()=>xlsxP||(xlsxP=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";s.integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw";s.crossOrigin="anonymous";s.onload=()=>res(window.XLSX);s.onerror=()=>{xlsxP=null;rej({message:"No se pudo cargar el generador de Excel. Revisa la conexión."})};document.head.appendChild(s)}));
 
 /* ---------- Ajustes ---------- */
 function vAjustes(){const w=cargando(COL.cfg,COL.tar,COL.des);if(w)return w;const A=agencias(),guardadas=!!cfg().get("agencias");const adm=S.rol==="admin";
@@ -1067,14 +1169,15 @@ function vAjustes(){const w=cargando(COL.cfg,COL.tar,COL.des);if(w)return w;cons
  <div class="panel"><h3>Agencias de carga</h3><p class="muted small">Destinatarios del correo de reserva y prefijo con que empieza el número de sus facturas.${guardadas?"":" <b>Aún no se han guardado: se muestran los datos iniciales.</b>"}</p>
  ${A.map(a=>`<div class="ag-it"><div><b>${esc(a.nombre)}</b> <span class="chip">${esc(a.fe||"—")}</span><span class="sub">${a.para.length} destinatario(s) · copia a ${a.cc.length}</span></div><button class="btn sm" data-ag="${a.id}">Editar</button></div>`).join("")}
  <button class="btn sm" id="a-nueva">Agregar agencia</button></div>
- <div class="panel"><h3>Factores de la factura de venta</h3><p class="muted small">Flete total por libra que se discrimina en la factura, y flete terrestre mínimo por libra cuando el costo de la agencia supera el total.</p>
+${panelTransp()}
+ <div class="panel"><h3>Factores de la factura de venta</h3><p class="muted small">Se usan solo cuando el despacho aún no tiene transportista: flete total por libra y terrestre mínimo por libra.</p>
  <div class="fgrid"><label class="f">Flete total por libra (US$)<input class="inp" id="a-flb" value="${esc(FAC().flb)}"></label><label class="f">Terrestre mínimo por libra (US$)<input class="inp" id="a-tlb" value="${esc(FAC().tlb)}"></label></div>
  <button class="btn sm" id="a-fac">Guardar factores</button></div>
  <div class="panel"><h3>Datos iniciales</h3><p class="muted small">Carga las 4 tarifas que envió Francisco el 24 dic. Solo agrega lo que falte.</p>
  <button class="btn" id="a-ini"${tars().size?" disabled":""}>${tars().size?"Ya cargadas":"Cargar datos iniciales"}</button></div>
  ${adm?`<div class="panel"><h3>Histórico del Excel de control</h3><p class="muted small">Sube el archivo «CONTROL EXPORTACIONES DEX». Se importan todas las filas con fecha, agrupadas por mes y en formato compacto. Si un mes ya estaba, se reemplaza.</p>
  <label class="btn"><input type="file" accept=".xlsx,.xls" id="a-his" hidden>Importar Excel</label> <span class="muted small" id="a-his-r">${DB.docs(COL.his).size?`Hay ${DB.docs(COL.his).size} meses importados.`:""}</span></div>`:""}`}
-function bindAju(){const v=$("#view");if($("#a-fac"))$("#a-fac").onclick=ev=>guardando(ev.target,async()=>{const flb=numV("a-flb"),tlb=numV("a-tlb");if(!(flb>0)||!(tlb>=0)||tlb>flb)throw{message:"Revisa los factores: el terrestre mínimo debe ser menor que el flete total."};await DB.set(COL.cfg,"factura",{flb,tlb,t:ahora(),e:ME(),n:MINOM()});toast("Factores guardados.")});v.querySelectorAll("[data-ag]").forEach(b=>b.onclick=()=>dlgAgencia(b.dataset.ag));if($("#a-nueva"))$("#a-nueva").onclick=()=>dlgAgencia(null);
+function bindAju(){const v=$("#view");bindTransp();if($("#a-fac"))$("#a-fac").onclick=ev=>guardando(ev.target,async()=>{const flb=numV("a-flb"),tlb=numV("a-tlb");if(!(flb>0)||!(tlb>=0)||tlb>flb)throw{message:"Revisa los factores: el terrestre mínimo debe ser menor que el flete total."};await DB.set(COL.cfg,"factura",{flb,tlb,t:ahora(),e:ME(),n:MINOM()});toast("Factores guardados.")});v.querySelectorAll("[data-ag]").forEach(b=>b.onclick=()=>dlgAgencia(b.dataset.ag));if($("#a-nueva"))$("#a-nueva").onclick=()=>dlgAgencia(null);
  if($("#a-ini"))$("#a-ini").onclick=ev=>guardando(ev.target,async()=>{let n=0;
   const ya=[...tars().values()];for(const t of TAR_INI){if(ya.some(x=>x.agencia===t.agencia&&x.aerolinea===t.aerolinea&&x.origen===t.origen&&x.destino===t.destino&&x.tipo!=="cotizacion"))continue;
    await DB.set(COL.tar,nid("T-"),{...t,tipo:"pactada",desde:hoy(),hasta:null,fuente:"Correo de Francisco Ortiz, 24 dic 2026",nota:t.otros.length?"Customs Clearance: valor de las facturas de diciembre (US$ 112,98); confirmar con Andes":"",creada:ahora(),por:ME()});n++}
