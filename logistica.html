@@ -540,6 +540,8 @@ const ME=()=>String(S.me.email||"").toLowerCase();
 const des=()=>DB.docs(COL.des),cos=()=>S.costos?DB.docs(COL.cos):new Map(),tars=()=>S.costos?DB.docs(COL.tar):new Map();
 const cfg=()=>DB.docs(COL.cfg);
 const agencias=()=>{const l=cfg().get("agencias")?.lista;return Array.isArray(l)&&l.length?l:AG_INI};
+/* Factores de la factura de venta (Ajustes): flete total por libra y terrestre mínimo por libra (25 dic) */
+const FAC=()=>({flb:0.76,tlb:0.08,...(cfg().get("factura")||{})});
 const agNom=id=>agencias().find(a=>a.id===id)?.nombre||id||"—";
 /* Agencia por el prefijo de su factura (MDE = Andes, MFE = Master, SMDT/CMDT = KN; corregido el 24 dic) */
 const agPorFE=fe=>{const p=String(fe||"").toUpperCase().replace(/[^A-Z]/g,"");if(!p)return"";const L=agencias().map(a=>({id:a.id,ps:String(a.fe||"").toUpperCase().split(/[^A-Z]+/).filter(Boolean)}));
@@ -642,6 +644,20 @@ function alertas(id,d,c){const A=[];if(d.anulado)return A;const f=d.fecha||hoy()
  if(c?.fa&&!d.fa)A.push(["warn",`La factura ${c.fa.num||""} de la agencia está cargada y falta aceptarla o pedir nota crédito.`]);
  if(S.costos&&d.fa==="reclamo"){const t=c?.fa?.decision?.fecha?.slice(0,10);A.push(["bad",`Se pidió nota crédito${c?.fa?.reclamo?" por "+usd(c.fa.reclamo):""}${t&&dias(t,h)>0?` hace ${dias(t,h)} día(s)`:""} y no se ha registrado.`])}
  return A}
+
+/* Datos para facturar (25 dic): flete aéreo = lo que cobrará la agencia según la tarifa vigente; terrestre = libras × 0,76 − aéreo.
+   Si el aéreo supera libras × 0,76, el terrestre queda en libras × 0,08 y el flete total sube. */
+function datosFactura(d){const lb=+d.lb||0,kg=+d.kg_planta||+d.kg_guia||0,f=FAC();
+ if(!lb)return{falta:"Escribe las libras netas del despacho."};if(!kg)return{falta:"Escribe el peso bruto de planta."};
+ const tt=tarifaPara(d.agencia,d.aerolinea||aerolDe(d.guia),d.origen,d.destino,d.fecha);if(!tt)return{falta:`No hay tarifa pactada vigente para ${agNom(d.agencia)} · ${d.aerolinea||""} · ${ruta(d)}.`};const t=tt[1];
+ const ot=(t.otros||[]).reduce((s,o)=>s+(+o.v||0),0);const aereo=r2(t.xkg*kg+t.fs*kg+(+t.dc||0)+(+t.da||0)+(+t.dex||0)+ot);
+ let total=r2(f.flb*lb),terr=r2(total-aereo),minimo=false;if(terr<0){terr=r2(f.tlb*lb);total=r2(aereo+terr);minimo=true}
+ return{lb,kg,aereo,terr,total,minimo,f,t,porLb:v=>Math.round(v/lb*1000)/1000}}
+function textoFactura(d,x){return`Despacho ${fecha(d.fecha)} ${ruta(d)} · ${agNom(d.agencia)} · ${d.aerolinea||""}${d.guia?" · guía "+d.guia:""}
+Libras netas: ${fmtN(x.lb)}
+Flete aéreo: US$ ${fmtN(x.aereo,2)} (${fmtN(x.porLb(x.aereo),3)} por lb)
+Flete terrestre: US$ ${fmtN(x.terr,2)} (${fmtN(x.porLb(x.terr),3)} por lb)
+Flete total: US$ ${fmtN(x.total,2)} (${fmtN(x.porLb(x.total),3)} por lb)`}
 
 /* ---------- Campana: pendientes de quien edita ---------- */
 function pendientes(){if(!S.edita||!DB||!DB.listo(COL.des))return[];const L=[];
@@ -770,9 +786,18 @@ function dlgDespacho(id){const d=des().get(id);if(!d){toast("No encontré ese de
   <label class="f">Cajas despachadas<input class="inp" inputmode="numeric" id="f-c" value="${esc(d.cajas??"")}"></label>
   <label class="f">Peso bruto de planta (kg)<input class="inp" inputmode="decimal" id="f-kp" value="${esc(d.kg_planta??"")}"><span class="hint">Báscula de planta</span></label>
   <label class="f">Peso bruto de la guía (kg)<input class="inp" inputmode="decimal" id="f-kg" value="${esc(d.kg_guia??"")}"><span class="hint">Báscula del aeropuerto</span></label>
+  <label class="f">Libras netas<input class="inp" inputmode="decimal" id="f-lb" value="${esc(d.lb??"")}"></label>
   <label class="f">Factura de venta (FV)<input class="inp mono" id="f-fv" placeholder="FV10310" value="${esc(d.fv||"")}"></label>
   ${S.costos?`<label class="f">Valor de la factura (USD)<input class="inp" inputmode="decimal" id="f-fvv" value="${esc(c.fv_valor??"")}"></label><label class="f">Flete facturado al cliente (USD)<input class="inp" inputmode="decimal" id="f-fvf" value="${esc(c.fv_flete??"")}"></label>`:""}</div>`
   :`<div class="o-info"><span>${fmtN(d.cajas)} cajas</span><span>Planta ${fmtN(d.kg_planta)} kg</span><span>Guía ${fmtN(d.kg_guia)} kg</span>${d.kg_cob?`<span>Cobrado ${fmtN(d.kg_cob)} kg</span>`:""}<span>${esc(d.fv||"Sin factura")}</span>${S.costos&&c.fv_valor?`<span>${usd(c.fv_valor)}</span>`:""}</div>`}`;
+ const xf=S.costos?datosFactura(d):null;
+ const secF=S.costos?`<div class="sec-h"><h4 class="sec">Datos para facturar</h4>${xf&&!xf.falta?`<button class="btn sm pri" id="f-copfac">Copiar para Contabilidad</button>`:""}</div>
+  ${xf.falta?`<p class="muted small">${esc(xf.falta)}</p>`:`<div class="scroll"><table class="cmp-t"><thead><tr><th>Concepto</th><th class="num">Total US$</th><th class="num">Por libra</th></tr></thead><tbody>
+   <tr><td>Flete aéreo<span class="sub">Lo que cobrará ${esc(agNom(d.agencia))}: ${fmtN(xf.kg)} kg × (${fmtN(xf.t.xkg,2)} + FS ${fmtN(xf.t.fs,2)}) + cobros fijos</span></td><td class="num">${fmtN(xf.aereo,2)}</td><td class="num">${fmtN(xf.porLb(xf.aereo),3)}</td></tr>
+   <tr><td>Flete terrestre<span class="sub">${xf.minimo?`Mínimo de ${fmtN(xf.f.tlb,2)} por libra`:`Diferencia hasta ${fmtN(xf.f.flb,2)} por libra`}</span></td><td class="num">${fmtN(xf.terr,2)}</td><td class="num">${fmtN(xf.porLb(xf.terr),3)}</td></tr></tbody>
+   <tfoot><tr><td><b>Flete total</b> · ${fmtN(xf.lb)} lb</td><td class="num"><b>${fmtN(xf.total,2)}</b></td><td class="num"><b>${fmtN(xf.porLb(xf.total),3)}</b></td></tr></tfoot></table></div>
+   ${xf.minimo?`<div class="al warn">El costo de la agencia supera ${fmtN(xf.f.flb,2)} por libra: el terrestre queda en ${fmtN(xf.f.tlb,2)} por libra y el flete total sube a ${fmtN(xf.porLb(xf.total),3)} por libra.</div>`:""}
+   <p class="muted small">Estimado con la tarifa pactada y el peso bruto de planta. Contabilidad factura libras × precio; estos valores son para discriminar el flete en la factura que va a la AUNAP.</p>`}`:"";
  const dx=d.dex||{};const sec4=`<div class="sec-h"><h4 class="sec">4. DEX</h4>${ed?`<label class="btn sm"><input type="file" accept="application/pdf" id="f-dexpdf" hidden>Subir DEX (PDF)</label>`:""}</div>
   ${dx.num?`<div class="o-info"><span>DEX <b class="mono">${esc(dx.num)}</b></span><span>${fecha(dx.fecha)}</span><span>${esc(dx.fv||"")}</span><span>${fmtN(dx.bultos)} bultos</span><span>${fmtN(dx.kg,2)} kg brutos</span>${S.costos&&c.dex_valor?`<span>${usd(c.dex_valor)} (FOB ${usd(c.dex_fob)} + fletes ${usd(c.dex_fletes)}) · TRM ${fmtN(c.dex_trm,2)}</span>`:""}</div>${ed?`<button class="linkbtn small" id="f-dexman">Corregir a mano</button>`:""}`
    :`<p class="muted small">${ed?"Sube el PDF del DEX cuando llegue; la app lo cruza con la factura y la guía.":"Aún no ha llegado."}${ed?` <button class="linkbtn" id="f-dexman">Escribirlo a mano</button>`:""}</p>`}`;
@@ -781,9 +806,11 @@ function dlgDespacho(id){const d=des().get(id);if(!d){toast("No encontré ese de
  const secH=`<details class="hist-d"><summary>Historial (${hist.length})</summary><ul class="hist">${hist.map(h=>`<li><b>${esc(new Date(h.t).toLocaleString("es-CO",{dateStyle:"short",timeStyle:"short"}))}</b> ${esc(persona(h.e,h.n))}: ${esc(h.a)}</li>`).join("")||"<li>Sin cambios registrados.</li>"}</ul></details>`;
  abrir(`${esc(nomDes(id,d))} ${chip(e[0],e[1])}`,`${pasosHtml(d)}
   ${A.length?`<div class="alertas">${A.map(([n,t])=>`<div class="al ${n}">${esc(t)}</div>`).join("")}</div>`:""}
-  ${sec1}${sec2}${sec3}${sec4}${sec5}${secH}`,
+  ${sec1}${sec2}${sec3}${secF}${sec4}${sec5}${secH}`,
   ed?`<button class="btn izq danger-l" id="f-anu">Anular</button><button class="btn" data-cerrar>Cerrar</button><button class="btn pri" id="f-ok">Guardar</button>`:S.edita&&d.anulado?`<button class="btn izq" id="f-rea">Reactivar</button><button class="btn" data-cerrar>Cerrar</button>`:`<button class="btn" data-cerrar>Cerrar</button>`);
  dlg._id=id;
+ if($("#f-copfac"))$("#f-copfac").onclick=async()=>{const t=textoFactura(d,xf);try{await navigator.clipboard.writeText(t);toast("Copiado. Pégalo en el correo o WhatsApp para Contabilidad.")}catch(e){const dd=$("#dlg2");dd.innerHTML=`<div class="dlg-h"><h3>Datos para facturar</h3></div><div class="dlg-b"><pre class="mail-pre">${esc(t)}</pre></div><div class="dlg-f"><button class="btn pri" id="cf-ok">Cerrar</button></div>`;$("#cf-ok").onclick=()=>dd.close();dd.showModal()}
+  if(S.edita){const c=cos().get(id)||{};try{await DB.set(COL.cos,id,{...c,fact:{t:ahora(),e:ME(),n:MINOM(),lb:xf.lb,kg:xf.kg,aereo:xf.aereo,terr:xf.terr,total:xf.total,tarifa:xf.t?._id||null}})}catch(e){}}};
  if(!ed){if($("#f-rea"))$("#f-rea").onclick=ev=>guardando(ev.target,async()=>{await DB.set(COL.des,id,{...d,anulado:false,log:logTxt(d,"reactivó el despacho")});dlgDespacho(id)});bindFactura(id);return}
  $("#f-er").onclick=()=>dlgReserva(id);
  $("#f-mail").onclick=async()=>{const m=correoReserva(d);if(!m.para.length){toast("Esta agencia no tiene destinatarios. Agrégalos en Ajustes.",5000);return}
@@ -796,9 +823,9 @@ function dlgDespacho(id){const d=des().get(id);if(!d){toast("No encontré ese de
  bindFactura(id);
  $("#f-ok").onclick=ev=>guardando(ev.target,async()=>{const g=guiaNorm(val("f-g"));if(g&&!guiaOk(g))throw{message:"La guía debe tener el formato 000-00000000 (3 dígitos, guion, 8 dígitos)."};
   const otro=g&&[...des()].find(([k,x])=>k!==id&&!x.anulado&&x.guia===g);if(otro)throw{message:`La guía ${g} ya está en el despacho del ${fecha(otro[1].fecha)}.`};
-  const cur=des().get(id),n={...cur,guia:g,shipment:val("f-sh").toUpperCase(),cajas:numV("f-c"),kg_planta:numV("f-kp"),kg_guia:numV("f-kg"),fv:val("f-fv").toUpperCase().replace(/\s/g,"")};
+  const cur=des().get(id),n={...cur,guia:g,shipment:val("f-sh").toUpperCase(),cajas:numV("f-c"),lb:numV("f-lb"),kg_planta:numV("f-kp"),kg_guia:numV("f-kg"),fv:val("f-fv").toUpperCase().replace(/\s/g,"")};
   if(g&&!cur.guia){n.guia_t=ahora();if(aerolDe(g)&&aerolDe(g)!==String(cur.aerolinea).toUpperCase())toast(`Ojo: la guía ${g} es de ${aerolDe(g)} y la reserva dice ${cur.aerolinea}.`,6000)}
-  const cambios=[["guía",cur.guia,n.guia],["shipment",cur.shipment,n.shipment],["cajas",cur.cajas,n.cajas],["peso de planta",cur.kg_planta,n.kg_planta],["peso de la guía",cur.kg_guia,n.kg_guia],["factura",cur.fv,n.fv]].filter(([,a,b])=>String(a??"")!==String(b??"")).map(([t,a,b])=>`${t} ${a??"—"} → ${b??"—"}`);
+  const cambios=[["guía",cur.guia,n.guia],["shipment",cur.shipment,n.shipment],["cajas",cur.cajas,n.cajas],["libras",cur.lb,n.lb],["peso de planta",cur.kg_planta,n.kg_planta],["peso de la guía",cur.kg_guia,n.kg_guia],["factura",cur.fv,n.fv]].filter(([,a,b])=>String(a??"")!==String(b??"")).map(([t,a,b])=>`${t} ${a??"—"} → ${b??"—"}`);
   if(cambios.length){n.log=logTxt(cur,"cambió "+cambios.join("; "));await DB.set(COL.des,id,n)}
   if(S.costos){const cc=cos().get(id)||{},nc={...cc,fv_valor:numV("f-fvv"),fv_flete:numV("f-fvf")};if(nc.fv_valor!==cc.fv_valor||nc.fv_flete!==cc.fv_flete)await DB.set(COL.cos,id,nc)}
   toast("Despacho guardado.");dlgDespacho(id)})}
@@ -1040,11 +1067,14 @@ function vAjustes(){const w=cargando(COL.cfg,COL.tar,COL.des);if(w)return w;cons
  <div class="panel"><h3>Agencias de carga</h3><p class="muted small">Destinatarios del correo de reserva y prefijo con que empieza el número de sus facturas.${guardadas?"":" <b>Aún no se han guardado: se muestran los datos iniciales.</b>"}</p>
  ${A.map(a=>`<div class="ag-it"><div><b>${esc(a.nombre)}</b> <span class="chip">${esc(a.fe||"—")}</span><span class="sub">${a.para.length} destinatario(s) · copia a ${a.cc.length}</span></div><button class="btn sm" data-ag="${a.id}">Editar</button></div>`).join("")}
  <button class="btn sm" id="a-nueva">Agregar agencia</button></div>
+ <div class="panel"><h3>Factores de la factura de venta</h3><p class="muted small">Flete total por libra que se discrimina en la factura, y flete terrestre mínimo por libra cuando el costo de la agencia supera el total.</p>
+ <div class="fgrid"><label class="f">Flete total por libra (US$)<input class="inp" id="a-flb" value="${esc(FAC().flb)}"></label><label class="f">Terrestre mínimo por libra (US$)<input class="inp" id="a-tlb" value="${esc(FAC().tlb)}"></label></div>
+ <button class="btn sm" id="a-fac">Guardar factores</button></div>
  <div class="panel"><h3>Datos iniciales</h3><p class="muted small">Carga las 4 tarifas que envió Francisco el 24 dic. Solo agrega lo que falte.</p>
  <button class="btn" id="a-ini"${tars().size?" disabled":""}>${tars().size?"Ya cargadas":"Cargar datos iniciales"}</button></div>
  ${adm?`<div class="panel"><h3>Histórico del Excel de control</h3><p class="muted small">Sube el archivo «CONTROL EXPORTACIONES DEX». Se importan todas las filas con fecha, agrupadas por mes y en formato compacto. Si un mes ya estaba, se reemplaza.</p>
  <label class="btn"><input type="file" accept=".xlsx,.xls" id="a-his" hidden>Importar Excel</label> <span class="muted small" id="a-his-r">${DB.docs(COL.his).size?`Hay ${DB.docs(COL.his).size} meses importados.`:""}</span></div>`:""}`}
-function bindAju(){const v=$("#view");v.querySelectorAll("[data-ag]").forEach(b=>b.onclick=()=>dlgAgencia(b.dataset.ag));if($("#a-nueva"))$("#a-nueva").onclick=()=>dlgAgencia(null);
+function bindAju(){const v=$("#view");if($("#a-fac"))$("#a-fac").onclick=ev=>guardando(ev.target,async()=>{const flb=numV("a-flb"),tlb=numV("a-tlb");if(!(flb>0)||!(tlb>=0)||tlb>flb)throw{message:"Revisa los factores: el terrestre mínimo debe ser menor que el flete total."};await DB.set(COL.cfg,"factura",{flb,tlb,t:ahora(),e:ME(),n:MINOM()});toast("Factores guardados.")});v.querySelectorAll("[data-ag]").forEach(b=>b.onclick=()=>dlgAgencia(b.dataset.ag));if($("#a-nueva"))$("#a-nueva").onclick=()=>dlgAgencia(null);
  if($("#a-ini"))$("#a-ini").onclick=ev=>guardando(ev.target,async()=>{let n=0;
   const ya=[...tars().values()];for(const t of TAR_INI){if(ya.some(x=>x.agencia===t.agencia&&x.aerolinea===t.aerolinea&&x.origen===t.origen&&x.destino===t.destino&&x.tipo!=="cotizacion"))continue;
    await DB.set(COL.tar,nid("T-"),{...t,tipo:"pactada",desde:hoy(),hasta:null,fuente:"Correo de Francisco Ortiz, 24 dic 2026",nota:t.otros.length?"Customs Clearance: valor de las facturas de diciembre (US$ 112,98); confirmar con Andes":"",creada:ahora(),por:ME()});n++}
