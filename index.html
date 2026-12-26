@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
 <script src="ayuda.js?v=20261212a"></script>
-<style>@media (min-width:900px){.login-card.mod-card{width:min(1180px,100%)}.mod-card .mod-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}.mod-card .mod-list .mod-it{height:100%;margin:0}.mod-card .mod-list .mod-full{grid-column:1/-1}}
+<style>@media (min-width:900px){.login-card.mod-card{width:min(1180px,100%)}.mod-card .mod-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}.mod-card .mod-list .mod-it{height:100%;margin:0}.mod-card .mod-list .mod-full,.mod-card .mod-list #av-ban{grid-column:1/-1}}
 .mod-pie{flex-wrap:wrap;row-gap:4px}#mreps.hay{color:var(--warn);font-weight:700}#modulos{overflow-y:auto}</style>
 <style>.av-ban{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#EEF5F7;border:1px solid #CFE3E8;border-radius:12px;padding:12px 14px;margin:0 0 14px}.av-ban>div{flex:1 1 240px;display:flex;flex-direction:column;gap:2px}.av-ban span{font-size:.85rem;color:#4A5A63}
 
@@ -383,7 +383,7 @@ const MODS={
  sanidad:{n:"Sanidad",d:"Agua y clima, eventos sanitarios, lotes y alertas de las fincas.",ic:"M3 12c3-4 7-5 11-3l4-3v12l-4-3c-4 2-8 1-11-3z|M8 11h.01"},
  compras:{n:"Compras",d:"Pedidos, aprobaciones, cotizaciones, pagos y recepción.",ic:"M6 6h15l-1.5 9h-12z|M6 6 5 3H2|M9 20h.01|M18 20h.01",url:"compras.html?v=20261224b"},
  mantenimiento:{n:"Mantenimiento",d:"Solicitudes, cronograma preventivo, equipos e inventario.",ic:"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z",url:"mantenimiento.html?v=20261222b"},
- logistica:{n:"Logística",d:"Reservas y guías de exportación, facturas de agencias contra el tarifario y control DEX.",ic:"M2 16l20-6-20-6 4 6z|M6 10h8",url:"logistica.html?v=20261224a"}};
+ logistica:{n:"Logística",d:"Reservas y guías de exportación, facturas de agencias contra el tarifario y control DEX.",ic:"M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z",url:"logistica.html?v=20261225a"}};
 const ROLN={admin:"Administrador",registro:"Registro",lector:"Consulta",solicitante:"Solicita",aprobador:"Solicita y aprueba",compras:"Gestión de compras",tecnico:"Técnico",jefe:"Jefe de mantenimiento",director:"Dirección",logistica:"Logística",contabilidad:"Contabilidad",planta:"Planta"};
 function modulosDe(u){const am=u?.app_metadata||{};const m=am.modulos&&typeof am.modulos==="object"?{...am.modulos}:{sanidad:am.rol||"registro"};
  if(am.rol==="admin")for(const k of Object.keys(MODS))m[k]="admin";if(am.tablero&&!m.tablero)m.tablero="lector";for(const k of Object.keys(m))if(!MODS[k])delete m[k];return m}
@@ -1590,8 +1590,90 @@ function start(session){if(S.started)return;if(session.user?.user_metadata?.camb
  if(!ks.length){$("#status").style.display="block";$("#status").textContent="Tu usuario aún no tiene módulos asignados. Pide al administrador que lo revise.";return}
  $("#cambiarMod").hidden=ks.length<2;showModulos()}
 /* ===== Dashboard (Gerencia y dueño): lo más importante de cada módulo ===== */
+/* ===== Dashboard › Logística (25 dic 2026). Solo lee: log_despachos, log_costos, log_novedades, log_tarifas, log_config y 12 meses de log_historico. ===== */
+const LGX={AEROL:{"985":"LATAM","045":"LATAM","729":"AVIANCA","369":"ATLAS","176":"EMIRATES","001":"AIR CANADA"},LUG:{MIA:"Miami",LAX:"Los Ángeles",DXB:"Dubái",YYZ:"Toronto",YUL:"Montreal",YVR:"Vancouver",JFK:"Nueva York"},
+ CNOV:["prod","dcto","flete","alm","otros"],COL:["#1f6feb","#d97706","#16a34a","#9333ea","#dc2626","#0891b2"],MES:["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"],
+ esc:v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),
+ usd:n=>n==null||!isFinite(n)?"—":"US$ "+fmtN(n,2),
+ hoy:()=>new Date(Date.now()-5*36e5).toISOString().slice(0,10),
+ addD:(f,n)=>{const d=new Date(f+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}};
+function cargarLog(){if(S.LG)return;S.LG={d:new Map(),c:new Map(),n:new Map(),t:new Map(),g:new Map(),h:null,ok:0,err:null};
+ const sl=(col,k,b)=>S.db.collection(col).onSnapshot(s=>{S.LG[k]=new Map(s.docs.map(d=>[d.id,d.data()]));S.LG.ok|=b;if(S.ready&&S.view==="tablero")render()},e=>{S.LG.err=e;if(S.ready&&S.view==="tablero")render()});
+ sl("log_despachos","d",1);sl("log_costos","c",2);sl("log_novedades","n",4);sl("log_config","g",8);sl("log_tarifas","t",16)}
+/* El histórico (un documento por mes) solo se trae al abrir la pestaña, y solo los últimos 13 meses */
+function cargarLogHis(){const L=S.LG;if(L.h||L.hp)return;L.hp=1;const d=new Date(Date.now()-5*36e5);d.setUTCMonth(d.getUTCMonth()-13);
+ sb.from("documentos").select("id,data").eq("coleccion","log_historico").gte("id",d.toISOString().slice(0,7)).then(({data,error})=>{L.h=new Map((error?[]:data||[]).map(r=>[r.id,r.data]));if(S.ready&&S.view==="tablero")render()})}
+function filasLog(){const L=S.LG,ags=L.g.get("agencias")?.lista||[],agN=id=>ags.find(a=>a.id===id)?.nombre||id||"Sin agencia",R=[];
+ const agFE=fe=>{const p=String(fe||"").toUpperCase().replace(/[^A-Z]/g,"");if(!p)return"";const a=ags.find(a=>String(a.fe||"").toUpperCase().split(/[^A-Z]+/).filter(Boolean).some(x=>p.startsWith(x)));return a?a.nombre:""};
+ const esFl=d=>{const n=norm(d);return/fuel|\bfss\b|\bfs\b|surcharge/.test(n)?true:/due carrier|\bawc\b|\bcgc\b|due agent|\bawa\b/.test(n)?false:/freight|flete/.test(n)};
+ const novPor=new Map();for(const[nid,n]of L.n){if(n.anulada)continue;(novPor.get(n.des)||novPor.set(n.des,[]).get(n.des)).push([nid,n])}
+ for(const[id,d]of L.d){if(d.anulado||!d.fecha)continue;const c=L.c.get(id)||{},fa=c.fa;let vr=null,fl=null;if(fa?.lineas?.length){vr=0;fl=0;for(const l of fa.lineas){vr+=+l.v||0;if(esFl(l.d))fl+=+l.v||0}}
+  let nv=0,noc=0,ncos=0,nrecl=0,npend=0;for(const[nid,n]of novPor.get(id)||[]){nv++;const v=(c.nov||{})[nid];if(!v)continue;const cs=LGX.CNOV.reduce((s,k)=>s+(+v[k]||0),0),rec=v.recl&&v.er!=="reclamo"&&v.er!=="rechazado"?+v.rec||0:0;ncos+=cs;noc+=cs-rec;if(v.recl&&(!v.er||v.er==="reclamo")){nrecl++;npend+=cs}}
+  const g=String(d.guia||"");R.push({app:1,id,d,fecha:d.fecha,fv:d.fv||"",guia:g,ag:agN(d.agencia),ae:String(d.aerolinea||LGX.AEROL[g.slice(0,3)]||"").toUpperCase(),dest:d.destino||"",cajas:+d.cajas||0,kg:(+fa?.kg||+d.kg_guia||0),
+   vr,fl,terr:+c.fact?.terr||0,valor:+c.fv_valor||0,nv,noc,ncos,nrecl,npend,recl:d.fa==="reclamo"&&!fa?.nota?+fa?.reclamo||0:0,faOk:d.fa==="ok"})}
+ const ya=new Set(R.flatMap(r=>[r.fv&&"f"+r.fv.replace(/\D/g,""),r.guia&&"g"+r.guia].filter(Boolean)));const HC="f,fv,g,cj,lb,v,dex,fd,fe,vr,ae,da,dc,dd,kg,kf".split(",");
+ for(const[,m]of L.h||[]){const C=m.c?String(m.c).split(","):HC;for(const h0 of m.filas||[]){const h=Array.isArray(h0)?Object.fromEntries(C.map((k,i)=>[k,h0[i]])):h0;const g=String(h.g||"").replace(/\s/g,"");
+  if((h.fv&&ya.has("f"+String(h.fv).replace(/\D/g,"")))||(g&&ya.has("g"+g)))continue;
+  R.push({app:0,fecha:h.f,fv:h.fv?"FV"+h.fv:"",guia:g,ag:agFE(h.fe)||"Sin agencia",ae:LGX.AEROL[g.slice(0,3)]||"",dest:"",cajas:+h.cj||0,kg:+h.kf||+h.kg||0,vr:h.vr!=null?+h.vr:null,fl:h.ae!=null?+h.ae:null,terr:0,valor:+h.v||0,nv:0,noc:0,ncos:0,nrecl:0,npend:0,recl:0})}}
+ return R}
+function gruposLog(R,modo){const G=new Map();for(const r of R){const k=modo==="aa"?`${r.ag} · ${r.ae||"?"}`:r.ag;const g=G.get(k)||{k,n:0,nn:0,kgA:0,kgF:0,fl:0,vr:0,tr:0,oc:0};g.n++;if(r.nv)g.nn++;g.kgA+=r.kg;g.oc+=r.noc;if(r.vr>0&&r.kg){g.kgF+=r.kg;g.fl+=r.fl||0;g.vr+=r.vr;g.tr+=r.terr}G.set(k,g)}
+ return[...G.values()].map(g=>{const todo=g.kgF?(g.vr+g.tr)/g.kgF:null,nkg=g.kgA?g.oc/g.kgA:0;return{...g,base:g.kgF?g.fl/g.kgF:null,todo,nkg,real:todo!=null?todo+nkg:null}}).sort((a,b)=>b.n-a.n)}
+function grafLog(R){const h=LGX.hoy(),M=[];for(let i=11;i>=0;i--){const d=new Date(Date.UTC(+h.slice(0,4),+h.slice(5,7)-1-i,1));M.push(d.toISOString().slice(0,7))}
+ const A=new Map();for(const r of R){const i=M.indexOf(String(r.fecha).slice(0,7));if(i<0||!(r.vr>0)||!r.kg)continue;const x=A.get(r.ag)||M.map(()=>({c:0,kg:0}));x[i].c+=r.vr+r.terr;x[i].kg+=r.kg;A.set(r.ag,x)}
+ const S2=[...A].map(([a,x])=>[a,x.map(p=>p.kg?p.c/p.kg:null),x.reduce((s,p)=>s+p.kg,0)]).sort((a,b)=>b[2]-a[2]).slice(0,6);if(!S2.length)return"";
+ const vals=S2.flatMap(s=>s[1]).filter(v=>v!=null);let lo=Math.min(...vals),hi=Math.max(...vals);if(hi-lo<.1){lo-=.05;hi+=.05}const W=760,H=200,pl=46,pr=10,pt=10,pb=26,X=i=>pl+i*(W-pl-pr)/11,Y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+ const ej=[0,.5,1].map(t=>{const v=lo+(hi-lo)*t;return`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" stroke-opacity=".12"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">${fmtN(v,2)}</text>`}).join("")+M.map((m,i)=>`<text x="${X(i)}" y="${H-8}" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity=".6">${LGX.MES[+m.slice(5)-1]}</text>`).join("");
+ const ln=S2.map(([a,v],k)=>{let d="",s=false;v.forEach((y,i)=>{if(y==null){s=false;return}d+=(s?"L":"M")+X(i).toFixed(1)+" "+Y(y).toFixed(1);s=true});return`<path d="${d}" fill="none" stroke="${LGX.COL[k]}" stroke-width="2.2"/>`+v.map((y,i)=>y==null?"":`<circle cx="${X(i)}" cy="${Y(y)}" r="3" fill="${LGX.COL[k]}"><title>${LGX.esc(a)} ${LGX.MES[+M[i].slice(5)-1]}: US$ ${fmtN(y,3)}/kg</title></circle>`).join("")}).join("");
+ return`<h3>Costo por kg de cada agencia, últimos 12 meses</h3><p class="muted small">Agencia + terrestre, US$ por kg cobrado</p><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Costo por kg por agencia y mes">${ej}${ln}</svg><div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin-top:6px">${S2.map(([a],k)=>`<span><i style="display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle;background:${LGX.COL[k]}"></i>${LGX.esc(a)}</span>`).join("")}</div>`}
+function tbLog(v,resumen,kpi,flecha){{const h=v.querySelector(".tb-h");if(h){h.querySelector(".seg")?.remove();const sp=h.querySelector(".muted");if(sp)sp.textContent="Logística: elige el periodo y los filtros abajo"}}const L=S.LG;if(!L||(L.ok&15)!==15){v.append(card(null,el("p",{class:"muted"},L?.err?"No se pudieron cargar los datos de Logística.":"Cargando Logística…")));return}cargarLogHis();
+ const F=S.tbL||(S.tbL={p:"30",desde:"",hasta:"",ag:"",ae:"",de:"",g:"ag"}),h=LGX.hoy();
+ const rg=F.p==="7"?[LGX.addD(h,-6),h]:F.p==="30"?[LGX.addD(h,-29),h]:F.p==="anio"?[h.slice(0,4)+"-01-01",h]:F.p==="12m"?[LGX.addD(h,-364),h]:[F.desde||"2017-01-01",F.hasta||h];
+ const dias=Math.max(1,Math.round((Date.parse(rg[1])-Date.parse(rg[0]))/864e5)+1),prev=[LGX.addD(rg[0],-dias),LGX.addD(rg[0],-1)];
+ const T=filasLog(),pasaF=r=>(!F.ag||r.ag===F.ag)&&(!F.ae||r.ae===F.ae)&&(!F.de||r.dest===F.de),enR=(r,[a,b])=>String(r.fecha)>=a&&String(r.fecha)<=b;
+ const B=T.filter(pasaF),R=B.filter(r=>enR(r,rg)),P0=B.filter(r=>enR(r,prev));
+ const tot=X=>{const cf=X.filter(r=>r.vr>0&&r.kg);const kgF=cf.reduce((s,r)=>s+r.kg,0),c=cf.reduce((s,r)=>s+r.vr+r.terr,0),kg=X.reduce((s,r)=>s+r.kg,0),oc=X.reduce((s,r)=>s+r.noc,0);
+  return{n:X.length,cajas:X.reduce((s,r)=>s+r.cajas,0),kg,valor:X.reduce((s,r)=>s+r.valor,0),cpk:kgF?c/kgF:null,oc,nn:X.filter(r=>r.nv).length,real:kgF?c/kgF+(kg?oc/kg:0):null,porRec:X.reduce((s,r)=>s+r.recl+r.npend,0)}};
+ const a=tot(R),b=tot(P0);
+ /* Lo que preocupa / lo bueno */
+ const malo=[],bueno=[],app=B.filter(r=>r.app);
+ const rec=app.filter(r=>r.recl>0);if(rec.length)malo.push(`${rec.length} factura${rec.length>1?"s":""} de agencia en reclamo: ${LGX.usd(rec.reduce((s,r)=>s+r.recl,0))} en notas crédito sin llegar.`);
+ const nrec=app.filter(r=>r.nrecl);if(nrec.length)malo.push(`${nrec.reduce((s,r)=>s+r.nrecl,0)} novedad(es) en reclamo por ${LGX.usd(nrec.reduce((s,r)=>s+r.npend,0))}.`);
+ const sinCos=app.filter(r=>r.nv&&!r.ncos).length;if(sinCos)malo.push(`${sinCos} despacho(s) con novedades sin valorar.`);
+ const dex=app.filter(r=>r.d.guia&&!r.d.dex?.num&&r.fecha<=LGX.addD(h,-7)).length;if(dex)malo.push(`${dex} despacho(s) con el DEX atrasado (más de 7 días).`);
+ const fa=app.filter(r=>r.d.guia&&!r.d.fa&&r.fecha<=LGX.addD(h,-20)).length;if(fa)malo.push(`${fa} despacho(s) sin factura de la agencia después de 20 días.`);
+ const sg=app.filter(r=>!r.d.guia&&r.fecha>=h&&r.fecha<=LGX.addD(h,2)).length;if(sg)malo.push(`${sg} despacho(s) de los próximos 2 días sin guía.`);
+ const tr=[...L.t.values()].filter(t=>t.aviso&&!t.aviso.visto).length;if(tr)malo.push(`${tr} cambio(s) de tarifa sin revisar.`);
+ const kgd=app.filter(r=>enR(r,rg)&&r.d.kg_planta&&r.d.kg_guia&&Math.abs(r.d.kg_planta-r.d.kg_guia)>10).length;if(kgd)malo.push(`${kgd} despacho(s) con más de 10 kg de diferencia entre la báscula de planta y la guía.`);
+ const vol=app.filter(r=>enR(r,rg)&&r.d.kg_guia&&r.kg>r.d.kg_guia*1.15).length;if(vol)malo.push(`${vol} despacho(s) donde la agencia cobró por volumen (más del 15 % sobre el peso bruto).`);
+ if(a.cpk!=null&&b.cpk!=null){const ch=(a.cpk-b.cpk)/b.cpk*100;if(ch>5)malo.push(`El costo por kg subió ${fmtN(ch,0)} % frente al periodo anterior (${LGX.usd(a.cpk)} contra ${LGX.usd(b.cpk)}).`);else if(ch<-5)bueno.push(`El costo por kg bajó ${fmtN(-ch,0)} % frente al periodo anterior.`)}
+ if(a.oc>0)malo.push(`Novedades del periodo: ${a.nn} despacho(s), costo oculto ${LGX.usd(a.oc)}.`);else if(a.n)bueno.push("Ningún despacho del periodo con novedades.");
+ const ok=app.filter(r=>enR(r,rg)&&r.faOk).length;if(ok)bueno.push(`${ok} factura(s) de agencia revisadas y aceptadas en el periodo.`);
+ v.append(resumen({malo,bueno}));
+ /* Filtros */
+ const ags=[...new Set(T.map(r=>r.ag))].sort(),aes=[...new Set(T.map(r=>r.ae).filter(Boolean))].sort(),des=[...new Set(T.map(r=>r.dest).filter(Boolean))].sort();
+ const opt=(L,sel,todos,nom)=>`<option value="">${todos}</option>`+L.map(x=>`<option value="${LGX.esc(x)}"${x===sel?" selected":""}>${LGX.esc(nom?nom(x):x)}</option>`).join("");
+ const fil=el("div",{class:"panel",style:"margin-top:14px"});fil.innerHTML=`<div class="seg" style="flex-wrap:wrap">${[["7","Última semana"],["30","Último mes"],["anio","Este año"],["12m","Últimos 12 meses"],["r","Rango"]].map(([k,t])=>`<button type="button" data-lp="${k}" aria-pressed="${F.p===k}">${t}</button>`).join("")}</div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center">${F.p==="r"?`<input type="date" class="inp" data-lf="desde" value="${F.desde}"><input type="date" class="inp" data-lf="hasta" value="${F.hasta}">`:""}
+  <select class="inp" data-lf="ag">${opt(ags,F.ag,"Todas las agencias")}</select><select class="inp" data-lf="ae">${opt(aes,F.ae,"Todas las aerolíneas")}</select><select class="inp" data-lf="de">${opt(des,F.de,"Todos los destinos",x=>LGX.LUG[x]||x)}</select></div>
+  <p class="muted small" style="margin:8px 0 0">Del ${rg[0].split("-").reverse().join("/")} al ${rg[1].split("-").reverse().join("/")}, comparado con los ${dias} días anteriores.</p>`;
+ fil.querySelectorAll("[data-lp]").forEach(x=>x.onclick=()=>{F.p=x.dataset.lp;render()});fil.querySelectorAll("[data-lf]").forEach(x=>x.onchange=()=>{F[x.dataset.lf]=x.value;render()});v.append(fil);
+ const pa="periodo anterior";
+ v.append(el("div",{class:"tb-kpis"},kpi("Exportaciones",fmtN(a.n),`${fmtN(a.cajas)} cajas · ${fmtN(a.kg)} kg`,flecha(a.n,b.n,null)),kpi("Valor exportado",LGX.usd(a.valor),`${pa}: ${LGX.usd(b.valor)}`,flecha(a.valor,b.valor,false)),
+  kpi("Costo por kg",a.cpk!=null?LGX.usd(a.cpk):"—","Agencia + terrestre",a.cpk!=null&&b.cpk!=null?flecha(a.cpk,b.cpk):null),kpi("Costo oculto",LGX.usd(a.oc),`Novedades en ${a.nn} despacho${a.nn===1?"":"s"}`,flecha(a.oc,b.oc)),
+  kpi("Costo real por kg",a.real!=null?LGX.usd(a.real):"—","Con novedades",a.real!=null&&b.real!=null?flecha(a.real,b.real):null),kpi("Por recuperar",LGX.usd(app.reduce((s,r)=>s+r.recl+r.npend,0)),"Notas crédito y reclamos abiertos")));
+ /* Tabla por agencia, con el promedio de 12 meses */
+ const G=gruposLog(R,F.g),G12=new Map(gruposLog(B.filter(r=>enR(r,[LGX.addD(h,-364),h])),F.g).map(g=>[g.k,g]));const min=Math.min(...G.filter(g=>g.real!=null&&g.n>=3).map(g=>g.real));
+ const tb=el("section",{class:"panel tb-tab",style:"margin-top:16px"});tb.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px"><h3 style="margin:0">Tarifas promedio</h3><span style="flex:1"></span><div class="seg">${[["ag","Por agencia"],["aa","Por agencia y aerolínea"]].map(([k,t])=>`<button type="button" data-lg="${k}" aria-pressed="${F.g===k}">${t}</button>`).join("")}</div></div>
+  ${G.length?`<div class="scroll"><table><thead><tr><th>Agencia</th><th>Despachos</th><th>Kg</th><th>Tarifa base/kg</th><th>Todo/kg</th><th>Novedades/kg</th><th>Costo real/kg</th><th>Promedio 12 meses</th><th>Con novedad</th></tr></thead><tbody>
+  ${G.map(g=>{const y=G12.get(g.k);return`<tr><td><b>${LGX.esc(g.k)}</b></td><td>${fmtN(g.n)}</td><td>${fmtN(g.kgA)}</td><td>${fmtN(g.base,3)}</td><td>${fmtN(g.todo,3)}</td><td>${g.oc?fmtN(g.nkg,3):"—"}</td><td><b${g.real===min?' style="color:#16a34a"':""}>${fmtN(g.real,3)}</b></td><td class="muted">${fmtN(y?.real,3)}</td><td>${g.n?fmtN(g.nn/g.n*100,0)+" %":"—"}</td></tr>`}).join("")}</tbody></table></div>
+  <p class="muted small">US$ por kg cobrado. Tarifa base = flete + FS. Todo = factura de la agencia antes de IVA + terrestre. Costo real = todo + costo oculto de novedades. En verde, el menor costo real (3 o más despachos).</p>`:`<p class="muted">No hay despachos con estos filtros.</p>`}`;
+ tb.querySelectorAll("[data-lg]").forEach(x=>x.onclick=()=>{F.g=x.dataset.lg;render()});v.append(tb);
+ const gr=grafLog(B);if(gr){const s=el("section",{class:"panel",style:"margin-top:16px"});s.innerHTML=gr;v.append(s)}
+ if(!L.h)v.append(el("p",{class:"muted small"},"Cargando el histórico de 12 meses…"))}
+
 function cargarCompras(){if(S.C)return;S.C={ord:new Map(),art:new Map(),prov:new Map(),cfg:new Map(),pag:new Map(),ok:0,err:null};
  const snap=(col,k)=>S.db.collection(col).onSnapshot(s=>{S.C[k]=new Map(s.docs.map(d=>[d.id,d.data()]));S.C.ok|=({ord:1,art:2,prov:4,cfg:8,pag:16})[k]||0;if(S.ready&&S.view==="tablero")render()},e=>{S.C.err=e;if(S.ready&&S.view==="tablero")render()});
+ {const ml=S.mods.logistica;if((ml&&ml!=="planta")||S.mods.tablero==="admin")cargarLog()}
  snap("compras_ordenes","ord");snap("compras_articulos","art");snap("compras_proveedores","prov");snap("compras_config","cfg");snap("compras_pagos","pag");
  /* Mantenimiento (aparte, para que un error aquí no afecte la pestaña de Compras) */
  if(S.mods.mantenimiento){S.MT={o:new Map(),e:new Map(),i:new Map(),m:new Map(),ok:0,err:null,per:new Map()};const sm=(col,k,b)=>S.db.collection(col).onSnapshot(s=>{S.MT[k]=new Map(s.docs.map(d=>[d.id,d.data()]));S.MT.ok|=b;if(S.ready&&S.view==="tablero")render()},e=>{S.MT.err=e;if(S.ready&&S.view==="tablero")render()});
@@ -1788,11 +1870,12 @@ V.tablero=v=>{if(!S.mods.tablero){v.append(card("Sin acceso",el("p",{text:"El Da
  v.append(el("div",{class:"row tb-h"},el("h2",{class:"tb-tit"},"Dashboard"),el("span",{class:"muted small"},`Al ${fmtF(hoy)} · ${P===7?"últimos 7 días":"últimos 30 días"} frente al periodo anterior`),el("span",{class:"spacer"}),
   el("div",{class:"seg"},[[7,"Última semana"],[30,"Último mes"]].map(([n,t])=>el("button",{type:"button","aria-pressed":String(P===n),onclick:()=>{S.tbP=n;render()}},t)))));
  const tab=S.tbTab||"sanidad";
- const esAdm=S.mods.tablero==="admin";v.append(el("div",{class:"tb-tabs",role:"tablist"},[["sanidad","Sanidad"],["compras","Compras"],...(S.mods.mantenimiento?[["mant","Mantenimiento"]]:[]),...(esAdm?[["sistema","Sistema"]]:[])].map(([k,t])=>el("button",{type:"button",role:"tab",class:"tb-tab-b","aria-selected":String(tab===k),onclick:()=>{S.tbTab=k;render()}},t))));
+ const esAdm=S.mods.tablero==="admin";v.append(el("div",{class:"tb-tabs",role:"tablist"},[["sanidad","Sanidad"],["compras","Compras"],...(S.mods.mantenimiento?[["mant","Mantenimiento"]]:[]),...(S.LG?[["log","Logística"]]:[]),...(esAdm?[["sistema","Sistema"]]:[])].map(([k,t])=>el("button",{type:"button",role:"tab",class:"tb-tab-b","aria-selected":String(tab===k),onclick:()=>{S.tbTab=k;render()}},t))));
  const resumen=X=>el("div",{class:"grid2 tb-res"},
   el("section",{class:"panel tb-malo"},el("h3",{},"Lo que preocupa"),X.malo.length?el("ul",{},X.malo.map(t=>el("li",{},t))):el("p",{class:"muted"},"Nada para resaltar.")),
   el("section",{class:"panel tb-bueno"},el("h3",{},"Lo bueno"),X.bueno.length?el("ul",{},X.bueno.map(t=>el("li",{},t))):el("p",{class:"muted"},"Nada para resaltar.")));
  if(tab==="sistema"&&esAdm){tbSistema(v,resumen);return}
+ if(tab==="log"&&S.LG){tbLog(v,resumen,kpi,flecha);return}
  if(tab==="mant"){const T=S.MT;if(!T||(T.ok&15)!==15){v.append(card(null,el("p",{class:"muted"},T?.err?"No se pudieron cargar los datos de Mantenimiento.":"Cargando Mantenimiento…")));return}
   const A=MANTA(T.o,T.e,T.i,T.m,e=>T.per.get(String(e||"").toLowerCase())||e,P===7?7:30),k=A.k,hT=h=>h==null?"—":h<1?Math.round(h*60)+" min":h<48?fmtN(h,1)+" h":fmtN(h/24,0)+" días";
   v.append(resumen({malo:A.malo,bueno:A.bueno}));
