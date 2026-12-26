@@ -433,6 +433,11 @@ dialog.dlg.doc{width:min(900px,98vw);height:92vh}dialog.dlg.doc .doc-f{width:100
 .graf-ley{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin-top:6px}
 .graf-ley i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
 
+.docs-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px;margin:6px 0}
+.doc-it{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:13px}
+.doc-it input{margin-top:3px}.doc-it .sub{display:block}
+.doc-it.tarde{border-color:var(--bad);background:var(--bad-bg)}
+#dlg2.ancho2{width:min(1000px,96vw);max-width:96vw}
 </style>
 
 <script>try{const t=JSON.parse(localStorage.getItem("sanidad:tema"));if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
@@ -476,7 +481,7 @@ const IDB={p:null,open(){return this.p||(this.p=withTimeout(new Promise((res,rej
 
 /* Datos: carga lo guardado en el equipo y baja solo lo que cambió (igual que Sanidad). */
 /* Guardar sin señal: solo las novedades (planta las reporta desde la bodega) */
-const OBCFG={mod:"logistica",cols:["log_novedades"],sig:null,num:null};
+const OBCFG={mod:"logistica",cols:["log_novedades","log_cierres"],sig:null,num:null};
 function makeDb(sb){const cols=new Map(),CK="cache:",saveT={};
  const saveCache=n=>{clearTimeout(saveT[n]);saveT[n]=setTimeout(()=>{const c=cols.get(n);IDB.set(CK+n,{u:S.me.id,t:c.t||null,rev:c.rev||0,docs:[...c.docs]})},1500)};
  const emit=(n,cache)=>{const c=cols.get(n);c.subs.forEach(f=>{try{f()}catch(e){console.error(e)}});if(!cache)saveCache(n)};
@@ -559,7 +564,7 @@ function makeDb(sb){const cols=new Map(),CK="cache:",saveT={};
 
 let DB;
 /* ---------- Constantes ---------- */
-const COL={des:"log_despachos",cos:"log_costos",tar:"log_tarifas",cfg:"log_config",his:"log_historico",nov:"log_novedades"};
+const COL={des:"log_despachos",cos:"log_costos",tar:"log_tarifas",cfg:"log_config",his:"log_historico",nov:"log_novedades",cie:"log_cierres"};
 const ROLL={admin:"Administrador",logistica:"Logística",contabilidad:"Contabilidad",lector:"Consulta",planta:"Planta"};
 /* Prefijos de guía confirmados por Francisco (24 dic) */
 const AEROL={"985":"LATAM","045":"LATAM","729":"AVIANCA","369":"ATLAS","176":"EMIRATES","001":"AIR CANADA"};
@@ -695,6 +700,7 @@ function alertas(id,d,c){const A=[];if(d.anulado)return A;const f=d.fecha||hoy()
  if(S.costos&&p.desp&&!d.fa&&!c?.fa&&dias(f,h)>20)A.push(["warn",`Han pasado ${dias(f,h)} días y no se ha cargado la factura de la agencia.`]);
  if(c?.fa&&!d.fa)A.push(["warn",`La factura ${c.fa.num||""} de la agencia está cargada y falta aceptarla o pedir nota crédito.`]);
  if(S.costos&&d.fa==="reclamo"){const t=c?.fa?.decision?.fecha?.slice(0,10);A.push(["bad",`Se pidió nota crédito${c?.fa?.reclamo?" por "+usd(c.fa.reclamo):""}${t&&dias(t,h)>0?` hace ${dias(t,h)} día(s)`:""} y no se ha registrado.`])}
+ A.push(...alertasF2(id,d));
  return A}
 
 /* Datos para facturar (25 dic): flete aéreo = lo que cobrará la agencia según la tarifa vigente; terrestre = libras × 0,76 − aéreo.
@@ -718,12 +724,12 @@ Flete terrestre: US$ ${fmtN(x.terr,2)} (${fmtN(x.porLb(x.terr),3)} por lb)${x.re
 Flete total: US$ ${fmtN(x.total,2)} (${fmtN(x.porLb(x.total),3)} por lb)`}
 
 /* ---------- Campana: pendientes de quien edita ---------- */
-function pendientes(){if(!S.edita||!DB||!DB.listo(COL.des))return[];const L=[];
+function pendientes(){if(S.rol==="planta")return pendPlanta();if(!S.edita||!DB||!DB.listo(COL.des))return[];const L=[];
  if(S.rol==="admin"&&DB.listo(COL.tar))for(const[id,t]of tars())if(t.aviso&&!t.aviso.visto)L.push([id,"Cambio de tarifa: "+t.aviso.txt,"bad"]);
  for(const[id,d]of des()){const A=alertas(id,d,cos().get(id)).filter(a=>a[0]!=="info");if(A.length)L.push([id,A[0][1],A[0][0]])}
  L.push(...pendNov());
  const fe=k=>des().get(k)?.fecha||"";return L.sort((a,b)=>(a[0].startsWith("T-")?0:1)-(b[0].startsWith("T-")?0:1)||(a[2]==="bad"?0:1)-(b[2]==="bad"?0:1)||fe(a[0]).localeCompare(fe(b[0])))}
-function campana(){const b=$("#bell");if(!b||!S.edita||!DB.listo(COL.des))return;const n=pendientes().length;b.hidden=false;$("#bell-n").hidden=!n;$("#bell-n").textContent=n>99?"99+":String(n);document.title=(n?`(${n}) `:"")+"Belmira · Logística"}
+function campana(){const b=$("#bell");if(!b||!(S.edita||S.rol==="planta")||!DB.listo(COL.des))return;const n=pendientes().length;b.hidden=false;$("#bell-n").hidden=!n;$("#bell-n").textContent=n>99?"99+":String(n);document.title=(n?`(${n}) `:"")+"Belmira · Logística"}
 const nomDes=(id,d)=>d.guia||`Reserva ${fecha(d.fecha)}`;
 const pendItem=([id,t,n])=>{if(id.startsWith("T-")){const x=tars().get(id);return`<button class="pend-it" data-d="${id}"><b>Tarifario</b><span>${esc(t)}</span><span class="muted small">${esc(persona(x?.aviso?.e,x?.aviso?.n))}</span></button>`}const d=des().get(id);return`<button class="pend-it" data-d="${id}"><b>${esc(nomDes(id,d))}</b><span>${esc(t)}</span><span class="muted small">${esc(ruta(d))} · ${esc(agNom(d.agencia))} · ${fecha(d.fecha)}</span></button>`};
 function verPendientes(){const P=pendientes();if(!P.length){toast("No tienes pendientes.");return}if(P.length===1){abrirPend(P[0][0]);return}
@@ -744,7 +750,7 @@ function pintarNav(){const V=vistas();$("#navm").style.gridTemplateColumns=`repe
  $("#navm").innerHTML=V.map(v=>`<a href="#${v.id}"${S.vista===v.id?' aria-current="page"':""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">${v.ic}</svg>${v.t}</a>`).join("")}
 function ir(){if(dlg.open)dlg.close();const h=location.hash.slice(1);S.vista=vistas().some(v=>v.id===h)?h:"despachos";pintarNav();render();window.scrollTo(0,0)}
 window.addEventListener("hashchange",ir);
-const NOMC={log_despachos:"despachos",log_costos:"costos",log_tarifas:"tarifario",log_config:"configuración",log_historico:"histórico",log_novedades:"novedades"};
+const NOMC={log_despachos:"despachos",log_costos:"costos",log_tarifas:"tarifario",log_config:"configuración",log_historico:"histórico",log_novedades:"novedades",log_cierres:"cierres de planta"};
 function cargando(...cs){const e=cs.map(c=>DB.error(c)).find(Boolean);if(e&&!cs.every(c=>DB.listo(c)))return`<div class="panel empty">${esc(e.message)} <button class="btn sm" onclick="location.reload()">Reintentar</button> <button class="btn sm" onclick="borrarLocal()">Borrar datos de este equipo</button></div>`;if(cs.every(c=>DB.listo(c))){S.cargIni=0;return""}
  if(!S.cargIni){S.cargIni=Date.now();setTimeout(()=>{try{if(!document.querySelector("dialog[open]"))render()}catch(e){}},20500)}
  if(Date.now()-S.cargIni>20000)return`<div class="panel empty"><b>Esto está tardando más de lo normal.</b><p class="muted small">No terminó de cargar: ${cs.filter(c=>!DB.listo(c)).map(c=>NOMC[c]||c).join(", ")}. Revisa la señal; si sigue igual, borra los datos guardados en este equipo (tus datos siguen seguros en la base).</p><div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn sm" onclick="location.reload()">Reintentar</button><button class="btn sm" onclick="borrarLocal()">Borrar datos de este equipo</button></div></div>`;
@@ -758,8 +764,8 @@ function render(){try{render0()}catch(e){console.error(e);const v=$("#view");if(
 window.addEventListener("error",e=>{try{if(e.message&&!/ResizeObserver|^Script error/i.test(e.message))toast("Error: "+e.message,8000)}catch(x){}});
 window.addEventListener("unhandledrejection",e=>{try{const m=e.reason&&(e.reason.message||e.reason);if(m&&!/timeout|abort/i.test(String(m)))toast("Error: "+m,8000)}catch(x){}});
 function render0(){setTimeout(()=>{if(S.sb&&S.edita)AV.pintar(S.sb,S.me.email,m=>toast(m,5000))},0);const v=$("#view");
- v.innerHTML=S.vista==="tarifario"?vTarifario():S.vista==="control"?vControl():S.vista==="ajustes"?vAjustes():S.vista==="novedades"?vNovedades():vDespachos();
- const fn={despachos:bindDes,tarifario:bindTar,control:bindCon,ajustes:bindAju,novedades:bindNovs}[S.vista];fn&&fn();campana()}
+ v.innerHTML=S.vista==="tarifario"?vTarifario():S.vista==="control"?vControl():S.vista==="ajustes"?vAjustes()+panelF2():S.vista==="novedades"?vNovedades():vDespachos();
+ const fn={despachos:bindDes,tarifario:bindTar,control:bindCon,ajustes:()=>{bindAju();bindF2Aju()},novedades:bindNovs}[S.vista];fn&&fn();campana()}
 const chip=(t,c)=>`<span class="chip ${c||""}">${esc(t)}</span>`;
 const pasosHtml=d=>{const p=pasos(d);return`<span class="pasos">${PASOS.map(([k,t])=>`<i class="${p[k]?"si":k==="fa"&&d.fa==="reclamo"?"rec":""}" title="${t}${p[k]?": listo":k==="fa"&&d.fa==="reclamo"?": en reclamo":": pendiente"}">${t}</i>`).join("")}</span>`};
 
@@ -776,7 +782,7 @@ function vDespachos(){const w=cargando(COL.des,COL.cfg,...(S.costos?[COL.cos,COL
  const card=([id,d])=>{const e=estado(d);return`<button class="card-it" data-d="${id}"><div class="row" style="margin:0"><b>${fecha(d.fecha)}</b><b>${esc(ruta(d))}</b>${chip(e[0],e[1])}</div><span class="ci-t">${esc(d.guia||"Sin guía")} · ${esc(agNom(d.agencia))} · ${esc(d.aerolinea||"")}</span><span class="muted small">${d.cajas?fmtN(d.cajas)+" cajas · "+fmtN(d.kg_guia)+" kg":fmtN(d.cajas_res)+" cajas, "+fmtN(d.kg_res)+" kg reservados"}</span>${pasosHtml(d)}</button>`};
  return`<div class="row hrow"><h2 style="color:var(--brand)">Despachos</h2><span class="spacer"></span>${S.edita?`<button class="btn" id="d-subir">Subir factura de agencia o DEX</button><button class="btn pri" id="d-nueva">Nueva reserva</button>`:""}</div>
  <div id="av-ban"></div>
- ${S.edita?(P.length?`<div class="panel bandeja"><h3>Pendientes <span class="chip warn">${P.length}</span></h3>${P.slice(0,10).map(pendItem).join("")}${P.length>10?`<button class="btn sm" id="d-todos">Ver los ${P.length}</button>`:""}</div>`:`<div class="panel bandeja vacia"><span class="muted">No hay pendientes. 👍</span></div>`):""}
+ ${S.edita||S.rol==="planta"?(P.length?`<div class="panel bandeja"><h3>Pendientes <span class="chip warn">${P.length}</span></h3>${P.slice(0,10).map(pendItem).join("")}${P.length>10?`<button class="btn sm" id="d-todos">Ver los ${P.length}</button>`:""}</div>`:`<div class="panel bandeja vacia"><span class="muted">No hay pendientes. 👍</span></div>`):""}
  <div class="filtros">${FILT.map(([k,t])=>`<button class="fbtn${f.est===k?" on":""}" data-f="${k}">${t} <b>${base.filter(([,d])=>pasa(d,k)).length}</b></button>`).join("")}</div>
  <div class="tools"><input class="inp" id="d-q" placeholder="Guía, factura, ruta, agencia, fecha…" value="${esc(f.q)}"></div>
  <p class="count">${rows.length} despacho${rows.length===1?"":"s"}</p>
@@ -843,12 +849,13 @@ function dlgDespacho(id){const d=des().get(id);if(!d){toast("No encontré ese de
   <label class="f">Shipment de la agencia<input class="inp mono" id="f-sh" placeholder="SMDE…" value="${esc(d.shipment||"")}"></label>
   <label class="f wide">O pega aquí la respuesta de la agencia<textarea id="f-resp" rows="2" placeholder="Copia la tabla del correo de la agencia (shipment, guía, MDE, MIA) y pégala aquí"></textarea></label></div>`
   :`<div class="o-info"><span>Guía <b class="mono">${esc(d.guia||"—")}</b></span>${d.shipment?`<span>Shipment <b class="mono">${esc(d.shipment)}</b></span>`:""}</div>`}`;
+ const cc0=(()=>{const ci=cierres().get(id),IC=itemsCierre(d,ci);return IC?{...totPed(IC),kgb:ci.kgb}:null})();
  const sec3=`<h4 class="sec">3. Despacho</h4>${ed?`<div class="fgrid">
-  <label class="f">Cajas despachadas<input class="inp" inputmode="numeric" id="f-c" value="${esc(d.cajas??"")}"></label>
-  <label class="f">Peso bruto de planta (kg)<input class="inp" inputmode="decimal" id="f-kp" value="${esc(d.kg_planta??"")}"><span class="hint">Báscula de planta</span></label>
+  <label class="f">Cajas despachadas<input class="inp" inputmode="numeric" id="f-c" value="${esc(d.cajas??(cc0?.cj||""))}"></label>
+  <label class="f">Peso bruto de planta (kg)<input class="inp" inputmode="decimal" id="f-kp" value="${esc(d.kg_planta??(cc0?.kgb||""))}"><span class="hint">Báscula de planta</span></label>
   <label class="f">Peso bruto de la guía (kg)<input class="inp" inputmode="decimal" id="f-kg" value="${esc(d.kg_guia??"")}"><span class="hint">Báscula del aeropuerto</span></label>
   ${camposTransp(d)}
-  <label class="f">Libras netas<input class="inp" inputmode="decimal" id="f-lb" value="${esc(d.lb??"")}"></label>
+  <label class="f">Libras netas<input class="inp" inputmode="decimal" id="f-lb" value="${esc(d.lb??(cc0?Math.round(cc0.lb):""))}"></label>
   <label class="f">Factura de venta (FV)<input class="inp mono" id="f-fv" placeholder="FV10310" value="${esc(d.fv||"")}"></label>
   ${S.costos?`<label class="f">Valor de la factura (USD)<input class="inp" inputmode="decimal" id="f-fvv" value="${esc(c.fv_valor??"")}"></label><label class="f">Flete facturado al cliente (USD)<input class="inp" inputmode="decimal" id="f-fvf" value="${esc(c.fv_flete??"")}"></label>`:""}</div>`
   :`<div class="o-info"><span>${fmtN(d.cajas)} cajas</span><span>Planta ${fmtN(d.kg_planta)} kg</span><span>Guía ${fmtN(d.kg_guia)} kg</span>${d.kg_cob?`<span>Cobrado ${fmtN(d.kg_cob)} kg</span>`:""}<span>${esc(d.fv||"Sin factura")}</span><span>Transporte: ${esc(txtTransp(d.transp))}</span>${S.costos&&c.fv_valor?`<span>${usd(c.fv_valor)}</span>`:""}</div>`}`;
@@ -870,12 +877,12 @@ function dlgDespacho(id){const d=des().get(id);if(!d){toast("No encontré ese de
  const secH=`<details class="hist-d"><summary>Historial (${hist.length})</summary><ul class="hist">${hist.map(h=>`<li><b>${esc(new Date(h.t).toLocaleString("es-CO",{dateStyle:"short",timeStyle:"short"}))}</b> ${esc(persona(h.e,h.n))}: ${esc(h.a)}</li>`).join("")||"<li>Sin cambios registrados.</li>"}</ul></details>`;
  abrir(`${esc(nomDes(id,d))} ${chip(e[0],e[1])}`,`${pasosHtml(d)}
   ${A.length?`<div class="alertas">${A.map(([n,t])=>`<div class="al ${n}">${esc(t)}</div>`).join("")}</div>`:""}
-  ${sec1}${sec2}${sec3}${secF}${sec4}${sec5}${secNov(id)}${secH}`,
+  ${sec1}${sec2}${secPedido(id,d)}${secPref(id,d)}${secCierre(id,d)}${sec3}${secF}${sec4}${sec5}${secDocs(id,d)}${secNov(id)}${secH}`,
   ed?`<button class="btn izq danger-l" id="f-anu">Anular</button><button class="btn" data-cerrar>Cerrar</button><button class="btn pri" id="f-ok">Guardar</button>`:S.edita&&d.anulado?`<button class="btn izq" id="f-rea">Reactivar</button><button class="btn" data-cerrar>Cerrar</button>`:`<button class="btn" data-cerrar>Cerrar</button>`);
  dlg._id=id;
  if($("#f-copfac"))$("#f-copfac").onclick=async()=>{const t=textoFactura(d,xf);try{await navigator.clipboard.writeText(t);toast("Copiado. Pégalo en el correo o WhatsApp para Contabilidad.")}catch(e){const dd=$("#dlg2");dd.innerHTML=`<div class="dlg-h"><h3>Datos para facturar</h3></div><div class="dlg-b"><pre class="mail-pre">${esc(t)}</pre></div><div class="dlg-f"><button class="btn pri" id="cf-ok">Cerrar</button></div>`;$("#cf-ok").onclick=()=>dd.close();dd.showModal()}
   if(S.edita){const c=cos().get(id)||{};try{await DB.set(COL.cos,id,{...c,fact:{t:ahora(),e:ME(),n:MINOM(),lb:xf.lb,kg:xf.kg,aereo:xf.aereo,terr:xf.terr,total:xf.total,tarifa:xf.t?._id||null}})}catch(e){}}};
- bindNov(id);
+ bindNov(id);bindF2(id);
  if(!ed){if($("#f-rea"))$("#f-rea").onclick=ev=>guardando(ev.target,async()=>{await DB.set(COL.des,id,{...d,anulado:false,log:logTxt(d,"reactivó el despacho")});dlgDespacho(id)});bindFactura(id);return}
  $("#f-er").onclick=()=>dlgReserva(id);bindCamposTransp(d);
  if($("#f-trm-ok"))$("#f-trm-ok").onclick=ev=>guardando(ev.target,async()=>{const v=numV("f-trm");const cc=cos().get(id)||{};await DB.set(COL.cos,id,{...cc,trm_fac:v||null});toast(v?"TRM guardada para este despacho.":"Se usará la TRM oficial del día.");dlgDespacho(id)});
@@ -1219,6 +1226,226 @@ function bindNovs(){const v=$("#view");v.querySelectorAll("[data-ne]").forEach(b
  if($("#n-ft"))$("#n-ft").onchange=e=>{S.fn.t=e.target.value;render()};if($("#n-fr"))$("#n-fr").onchange=e=>{S.fn.r=e.target.value;render()};if($("#n-fa"))$("#n-fa").onchange=e=>{S.fn.ae=e.target.value;render()};
  v.querySelectorAll("tr[data-nd]").forEach(r=>r.onclick=()=>dlgNovedad(r.dataset.nd,r.dataset.nn))}
 
+/* ---------- Fase 2 (25 dic 2026): pedido con versiones, aceptación y cierre de planta, prefactura/AUNAP, documentos, cartas y packing list ----------
+   log_despachos.ped  : pedido del cliente (lo carga Logística), con versiones. Sin precios: planta lo ve.
+   log_despachos.pref : prefactura/AUNAP agrupada por producto (libras por grupo).
+   log_despachos.docs : marcas de documentos listos.
+   log_cierres[id]    : aceptación del pedido y cierre de planta (lo escribe planta o Logística).
+   log_config/referencias : catálogo de referencias.  log_config/cartas : firmantes, destinatarios, partidas, clientes (datos personales solo en la base). */
+const LB_KG=0.45359237;
+/* Cajas por libras por caja: medidas externas (cm) y peso del empaque (kg), de la proforma y la tabla de medidas */
+const CAJAS={5:{n:"Icopor pequeño 2,5 L",m:[27.5,20,11.5],emp:0.513},10:{n:"Icopor mediano 10 L",m:[39,28,14],emp:0.541},20:{n:"Icopor 20 L",m:[43.5,29.5,31.5],emp:0.902},50:{n:"Icopor grande 36 L",m:[42,38,36],emp:2.528}};
+const cajaDe=lbc=>{const k=[5,10,20,50].reduce((a,b)=>Math.abs(b-lbc)<Math.abs(a-lbc)?b:a,10);return{k,...CAJAS[k]}};
+const volKg=k=>{const m=CAJAS[k].m;return m[0]*m[1]*m[2]/6000};
+/* Grupos de la proforma/AUNAP: filete (incluye mariposa y gourmet), entero, ahumado; fresco o congelado */
+const GRUPOS=[["FF","Filete fresco"],["FC","Filete congelado"],["EF","Entero fresco"],["EC","Entero congelado"],["AF","Ahumado fresco"],["AC","Ahumado congelado"]];
+const GRN=Object.fromEntries(GRUPOS);
+const PART0={FF:"0304420000",FC:"0304820000",EF:"0302110000",EC:"0303140000",AF:"0305430000",AC:"0305430000"};
+function grupoDe(c,d){const t=(String(c)+" "+String(d)).toUpperCase();const cong=/^FZ|FROZEN|CONGEL/.test(t);const a=/SMOK|AHUM|^SM/.test(t)?"A":/WHOLE|\bWH\b|WHVP|ENTER/.test(t)?"E":"F";return a+(cong?"C":"F")}
+const refs=()=>{const l=cfg().get("referencias")?.lista;return Array.isArray(l)?l:[]};
+const refDe=c=>{const k=String(c||"").toUpperCase();return refs().find(r=>r[0]===k||r[1]===k)};
+const cierres=()=>DB.listo(COL.cie)?DB.docs(COL.cie):new Map();
+const cartasCfg=()=>cfg().get("cartas")||{};
+/* Pedido vigente y totales */
+const pedV=d=>{const v=d.ped?.v;return Array.isArray(v)&&v.length?v[v.length-1]:null};
+function totPed(items){const T={lb:0,cj:0,kgn:0,kgb:0,vol:0,cajas:{},grupos:{}};for(const i of items||[]){const lb=+i.lb||0,lbc=+i.lbc||10,cj=i.cj!=null?+i.cj:Math.round(lb/lbc),cb=cajaDe(lbc);
+  T.lb+=lb;T.cj+=cj;T.kgn+=lb*LB_KG;T.kgb+=lb*LB_KG+cj*cb.emp;T.vol+=cj*volKg(cb.k);T.cajas[cb.k]=(T.cajas[cb.k]||0)+cj;const g=grupoDe(i.c,i.d);T.grupos[g]=(T.grupos[g]||0)+lb}return T}
+const itemsCierre=(d,ci)=>{const P=pedV(d);if(!ci?.items)return null;return ci.items.map(x=>{const p=(P?.items||[]).find(y=>y.c===x.c)||{};const lbc=+x.lbc||+p.lbc||10;return{c:x.c,d:x.d||p.d||"",lbc,cj:+x.cj||0,lb:(+x.cj||0)*lbc,lote:x.lote||"",vence:x.vence||""}})};
+/* Diferencias entre dos versiones del pedido */
+function difPed(a,b){const A=new Map((a?.items||[]).map(i=>[i.c,i])),R=[];for(const i of b?.items||[]){const x=A.get(i.c);if(!x)R.push(["nueva",i]);else if(+x.lb!==+i.lb)R.push(["cambia",i,x])}for(const[c,x]of A)if(!(b?.items||[]).some(i=>i.c===c))R.push(["sale",x]);return R}
+/* Lectura de la PO del cliente (PDF del sistema de Miami) */
+function leerPO(txt){const t=String(txt).replace(/\r/g,"");const po=(t.match(/Purchase Order\s+(\d+)/i)||[])[1]||"",esp=(t.match(/Expected\s+(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i)||[]);
+ const guia=(t.match(/\b(\d{3}-\d{8})\b/)||[])[1]||"";const fin=(t.search(/Total Weight/i)+1||t.length+1)-1;const re=/(\d[\d.,]*)\s*LB\s+([A-Z]{2}[A-Z0-9]{5,})\s*-\s*/g;const M=[];let m;while((m=re.exec(t))&&m.index<fin)M.push(m);
+ const items=M.map((m,k)=>{let blk=t.slice(m.index+m[0].length,k+1<M.length?M[k+1].index:fin);blk=blk.split(/Cool Short/i)[0].replace(/_{2,}\s*LB/g," ").replace(/Printed at[\s\S]*?Page \d+ of \d+/gi," ").replace(/Ordered\s+Product\s+Description\s+Received/gi," ").replace(/\s+/g," ").trim();
+  const tags=[...blk.matchAll(/(\d+(?:\.\d+)?)\s?lb\b/g)];const lbc=tags.length?+tags[tags.length-1][1]:(parseFloat(refDe(m[2])?.[3])||10);
+  return{c:m[2],d:tags.length?blk.slice(0,tags[tags.length-1].index).trim():blk,lb:+m[1].replace(/,/g,""),lbc}});
+ const tot=+((t.match(/Total Weight\s+([\d.,]+)/i)||[])[1]||"").replace(/,/g,"")||null;
+ return{po,esperado:esp.length?`${esp[3].length===2?"20"+esp[3]:esp[3]}-${esp[1].padStart(2,"0")}-${esp[2].padStart(2,"0")}`:"",guia,items,tot}}
+/* ---------- Sección: pedido (en la ficha del despacho) ---------- */
+function secPedido(id,d){const P=pedV(d),ci=cierres().get(id)||{},nv=d.ped?.v?.length||0,ac=ci.acep&&ci.acep.v===nv;
+ const prev=nv>1?d.ped.v[nv-2]:null,D=prev?difPed(prev,P):[];const T=P?totPed(P.items):null;
+ const puedeAcep=S.rol==="planta"&&P&&!ac;
+ return`<div class="sec-h"><h4 class="sec">Pedido${d.ped?.po?` · PO ${esc(d.ped.po)}`:""}${nv?` <span class="chip">versión ${nv}</span>`:""}</h4><span class="row" style="gap:6px;margin:0">${S.edita&&!d.anulado?`<label class="btn sm"><input type="file" accept="application/pdf" id="f-popdf" hidden>Subir PO (PDF)</label><button class="btn sm" id="f-ped">${P?"Editar pedido":"Escribir pedido"}</button>`:""}${puedeAcep?`<button class="btn sm pri" id="f-acep">Aceptar versión ${nv}</button>`:""}</span></div>
+ ${P?`${ac?`<p class="small">${chip("Aceptado por planta","ok")} ${esc(persona(ci.acep.e,ci.acep.n))} · ${esc(new Date(ci.acep.t).toLocaleString("es-CO",{dateStyle:"short",timeStyle:"short"}))}</p>`:`<p class="small">${chip(nv>1&&ci.acep?`Versión ${nv} sin aceptar (aceptó la ${ci.acep.v})`:"Planta no lo ha aceptado","warn")}</p>`}
+  ${D.length?`<div class="al warn">Cambios frente a la versión ${nv-1}: ${D.map(([k,i,x])=>k==="nueva"?`+ ${esc(i.c)} ${fmtN(i.lb)} lb`:k==="sale"?`− ${esc(i.c)} (salió)`:`${esc(i.c)} ${fmtN(x.lb)} → ${fmtN(i.lb)} lb`).join(" · ")}</div>`:""}
+  <div class="scroll"><table class="cmp-t"><thead><tr><th>Referencia</th><th class="num">Libras</th><th class="num">Cajas</th><th>Caja</th></tr></thead><tbody>
+  ${P.items.map(i=>{const cb=cajaDe(+i.lbc||10),cj=Math.round((+i.lb||0)/(+i.lbc||10)),ch=D.find(x=>x[1].c===i.c);return`<tr${ch?' style="background:var(--warn-bg)"':""}><td><b class="mono">${esc(i.c)}</b><span class="sub">${esc(i.d)}</span></td><td class="num">${fmtN(i.lb)}</td><td class="num">${fmtN(cj)}</td><td class="small">${esc(cb.n)} · ${fmtN(+i.lbc||10)} lb</td></tr>`}).join("")}</tbody>
+  <tfoot><tr><td><b>Total</b> · ${Object.entries(T.cajas).map(([k,n])=>`${fmtN(n)} × ${k} lb`).join(" · ")}</td><td class="num"><b>${fmtN(T.lb)}</b></td><td class="num"><b>${fmtN(T.cj)}</b></td><td class="small">≈ ${fmtN(T.kgn)} kg netos · ${fmtN(T.kgb)} kg brutos</td></tr></tfoot></table></div>
+  <p class="muted small">Por grupo: ${Object.entries(T.grupos).map(([g,lb])=>`${GRN[g]} ${fmtN(lb)} lb`).join(" · ")}${T.vol>T.kgb?` · <b class="rojo">el volumen (${fmtN(T.vol)} kg) supera el peso bruto</b>`:""}</p>`
+ :`<p class="muted small">${S.edita?"Sube el PDF de la PO del cliente o escribe el pedido.":"Aún no hay pedido para este despacho."}</p>`}`}
+/* ---------- Sección: prefactura / AUNAP ---------- */
+function secPref(id,d){const pr=d.pref||{},P=pedV(d),T=P?totPed(P.items):null,ci=cierres().get(id),IC=itemsCierre(d,ci),TC=IC?totPed(IC):null;
+ const gs=GRUPOS.filter(([g])=>pr.g?.[g]||T?.grupos[g]||TC?.grupos[g]);
+ const exc=gs.filter(([g])=>pr.g&&((T?.grupos[g]||0)>(+pr.g[g]||0)||(TC?.grupos[g]||0)>(+pr.g[g]||0)));
+ return`<div class="sec-h"><h4 class="sec">Prefactura / AUNAP</h4>${S.edita&&!d.anulado?`<button class="btn sm" id="f-pref">${pr.num||pr.g?"Editar":"Registrar"}</button>`:""}</div>
+ ${pr.g?`<div class="o-info"><span>Prefactura <b class="mono">${esc(pr.num||"—")}</b></span>${pr.aunap?`<span>AUNAP <b class="mono">${esc(pr.aunap)}</b></span>`:""}<span>${fmtN(Object.values(pr.g).reduce((s,v)=>s+(+v||0),0))} lb</span></div>
+  <div class="scroll"><table class="cmp-t"><thead><tr><th>Grupo</th><th class="num">Prefactura</th><th class="num">Pedido</th><th class="num">Cierre</th></tr></thead><tbody>${gs.map(([g,n])=>{const p=+pr.g[g]||0,a=T?.grupos[g]||0,c=TC?.grupos[g]||0;return`<tr><td>${n}<span class="sub mono">${esc(cartasCfg().partidas?.[g]||PART0[g])}</span></td><td class="num">${fmtN(p)}</td><td class="num${a>p?" rojo":""}">${fmtN(a)}</td><td class="num${c>p?" rojo":""}">${TC?fmtN(c):"—"}</td></tr>`}).join("")}</tbody></table></div>
+  ${exc.length?`<div class="al bad">El pedido o el cierre pasan lo de la prefactura en: ${exc.map(([,n])=>n).join(", ")}. Si no se ajusta la AUNAP, la exportación no puede salir.</div>`:""}`
+ :`<p class="muted small">${S.edita?"Registra la prefactura cuando hagas la AUNAP (máximo 24 horas antes). La app sugiere las libras por grupo a partir del pedido.":"Sin prefactura todavía."}</p>`}`}
+function dlgPref(id){const d=des().get(id),pr=d.pref||{},P=pedV(d),T=P?totPed(P.items):{grupos:{}};
+ const dd=$("#dlg2");dd.innerHTML=`<div class="dlg-h"><h3>Prefactura / AUNAP · ${esc(nomDes(id,d))}</h3></div><div class="dlg-b">
+ <div class="fgrid"><label class="f">Número de prefactura<input class="inp mono" id="pf-n" value="${esc(pr.num||"")}"></label><label class="f">Número de la AUNAP<input class="inp mono" id="pf-a" value="${esc(pr.aunap||"")}"></label></div>
+ <p class="muted small">Libras por grupo, como van en la proforma. ${P?"Sugerido: lo del pedido + 10 % de margen (ajústalo).":""}</p>
+ <div class="fgrid">${GRUPOS.map(([g,n])=>`<label class="f">${n}<input class="inp" inputmode="decimal" data-pg="${g}" value="${esc(pr.g?.[g]??(T.grupos[g]?Math.ceil(T.grupos[g]*1.1/10)*10:""))}"></label>`).join("")}</div></div>
+ <div class="dlg-f"><button class="btn" id="pf-c">Cancelar</button><button class="btn pri" id="pf-ok">Guardar</button></div>`;
+ $("#pf-c").onclick=()=>dd.close();
+ $("#pf-ok").onclick=ev=>guardando(ev.target,async()=>{const g={};dd.querySelectorAll("[data-pg]").forEach(i=>{const v=numTxt(i.value);if(v>0)g[i.dataset.pg]=v});if(!Object.keys(g).length)throw{message:"Escribe las libras de al menos un grupo."};
+  const cur=des().get(id);await DB.set(COL.des,id,{...cur,pref:{num:val("pf-n"),aunap:val("pf-a"),g,t:ahora(),e:ME(),n:MINOM()},docs:{...(cur.docs||{}),aunap:cur.docs?.aunap||{t:ahora(),e:ME(),n:MINOM()}},log:logTxt(cur,"registró la prefactura/AUNAP")});dd.close();toast("Prefactura guardada.");dlgDespacho(id)});
+ dd.showModal()}
+/* ---------- Editar el pedido (nueva versión) ---------- */
+function dlgPedido(id,base){const d=des().get(id),P=base||pedV(d)||{items:[]};let L=(P.items||[]).map(i=>({...i}));
+ const dd=$("#dlg2");const pinta=()=>{dd.innerHTML=`<div class="dlg-h"><h3>${pedV(d)?"Nueva versión del pedido":"Pedido"} · ${esc(nomDes(id,d))}</h3></div><div class="dlg-b">
+  <div class="fgrid"><label class="f">PO del cliente<input class="inp mono" id="pd-po" value="${esc(base?.po||d.ped?.po||"")}"></label><label class="f wide">Nota de esta versión<input class="inp" id="pd-nota" placeholder="Ej.: el cliente subió 200 lb de filete" value=""></label></div>
+  <datalist id="pd-refs">${refs().map(r=>`<option value="${esc(r[1]||r[0])}">${esc(r[2])}</option>`).join("")}</datalist>
+  <div class="scroll"><table class="cmp-t"><thead><tr><th>Referencia</th><th class="num">Libras</th><th class="num">Lb por caja</th><th class="num">Cajas</th><th></th></tr></thead><tbody>
+  ${L.map((i,k)=>`<tr><td><input class="inp mono" list="pd-refs" data-k="${k}" data-f="c" value="${esc(i.c)}" style="min-width:150px"><span class="sub">${esc(i.d||refDe(i.c)?.[2]||"")}</span></td><td class="num"><input class="inp" inputmode="decimal" data-k="${k}" data-f="lb" value="${esc(i.lb??"")}" style="width:90px"></td><td class="num"><input class="inp" inputmode="decimal" data-k="${k}" data-f="lbc" value="${esc(i.lbc??"")}" style="width:70px"></td><td class="num">${i.lb&&i.lbc?fmtN(Math.round(i.lb/i.lbc)):"—"}</td><td><button class="linkbtn" data-del="${k}" aria-label="Quitar">Quitar</button></td></tr>`).join("")}</tbody></table></div>
+  <button class="btn sm" id="pd-add">Agregar referencia</button><p class="small" id="pd-tot"></p></div>
+  <div class="dlg-f"><button class="btn" id="pd-c">Cancelar</button><button class="btn pri" id="pd-ok">Guardar versión</button></div>`;
+  const tot=()=>{const T=totPed(L.filter(i=>i.c&&i.lb));$("#pd-tot").textContent=`${fmtN(T.lb)} lb · ${fmtN(T.cj)} cajas · ≈ ${fmtN(T.kgb)} kg brutos`};tot();
+  dd.querySelectorAll("[data-f]").forEach(x=>x.onchange=()=>{const i=L[+x.dataset.k];if(x.dataset.f==="c"){i.c=x.value.trim().toUpperCase();const r=refDe(i.c);if(r){i.d=r[2];if(!i.lbc)i.lbc=parseFloat(r[3])||10}}else i[x.dataset.f]=numTxt(x.value);pinta()});
+  dd.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{L.splice(+b.dataset.del,1);pinta()});
+  $("#pd-add").onclick=()=>{L.push({c:"",d:"",lb:null,lbc:10});pinta()};$("#pd-c").onclick=()=>dd.close();
+  dd.classList.add("ancho2");dd.addEventListener("close",()=>dd.classList.remove("ancho2"),{once:true});
+  $("#pd-ok").onclick=ev=>guardando(ev.target,async()=>{const items=L.filter(i=>i.c&&+i.lb>0).map(i=>({c:i.c,d:i.d||refDe(i.c)?.[2]||"",lb:+i.lb,lbc:+i.lbc||10}));if(!items.length)throw{message:"El pedido no tiene referencias con libras."};
+   const cur=des().get(id),vs=[...(cur.ped?.v||[])],ult=vs[vs.length-1];const nv={items,t:ahora(),e:ME(),n:MINOM(),nota:val("pd-nota")};
+   if(ult&&JSON.stringify(ult.items)===JSON.stringify(items)&&(val("pd-po")===(cur.ped?.po||""))){dd.close();toast("No hubo cambios en el pedido.");return}
+   vs.push(nv);await DB.set(COL.des,id,{...cur,ped:{...(cur.ped||{}),po:val("pd-po"),esperado:base?.esperado||cur.ped?.esperado||"",v:vs.slice(-12)},log:logTxt(cur,`guardó la versión ${vs.length} del pedido (${fmtN(totPed(items).lb)} lb)`)});
+   dd.close();toast(`Pedido guardado (versión ${vs.length}). Planta debe aceptarlo.`,5000);dlgDespacho(id)})};
+ pinta();dd.showModal()}
+async function subirPO(id,file){try{toast("Leyendo la PO…");const txt=await textoPDF(file);const r=leerPO(txt);if(!r.items.length)throw{message:"No encontré referencias en el PDF. Escribe el pedido a mano."};
+  const d=des().get(id);if(r.guia&&d.guia&&r.guia!==d.guia)toast(`Ojo: la PO dice la guía ${r.guia} y el despacho tiene la ${d.guia}.`,7000);
+  const s=r.items.reduce((a,i)=>a+i.lb,0);if(r.tot&&Math.abs(r.tot-s)>1)toast(`Ojo: la PO suma ${fmtN(s)} lb y su total dice ${fmtN(r.tot)} lb. Revisa antes de guardar.`,7000);
+  dlgPedido(id,{po:r.po,esperado:r.esperado,items:r.items})}catch(e){toast(e.message||"No se pudo leer la PO.",6000)}}
+/* ---------- Sección: cierre de planta ---------- */
+function secCierre(id,d){const ci=cierres().get(id)||{},P=pedV(d),IC=itemsCierre(d,ci);const puede=(S.edita||S.rol==="planta")&&!d.anulado&&P;
+ const T=IC?totPed(IC):null,TP=P?totPed(P.items):null;const dif=IC?P.items.map(i=>{const x=IC.find(y=>y.c===i.c),pc=Math.round(i.lb/(+i.lbc||10));return x&&x.cj!==pc?`${i.c}: ${fmtN(pc)} → ${fmtN(x.cj)} cajas`:!x?`${i.c}: no se despachó`:null}).filter(Boolean):[];
+ return`<div class="sec-h"><h4 class="sec">Cierre de planta${ci.cerrado?" "+chip("Cerrado","ok"):""}</h4>${puede?`<button class="btn sm${ci.cerrado?"":" pri"}" id="f-cie">${ci.items?"Editar cierre":"Hacer el cierre"}</button>`:""}</div>
+ ${IC?`<div class="o-info"><span>${fmtN(T.cj)} cajas</span><span>${fmtN(T.lb)} lb</span><span>${fmtN(T.kgn)} kg netos</span><span>${fmtN(T.kgb)} kg brutos calculados</span>${ci.kgb?`<span>Báscula ${fmtN(ci.kgb)} kg</span>`:""}${ci.sellos?`<span>Sellos ${esc(ci.sellos)}</span>`:""}${(ci.dl||[]).length?`<span>Datalogger: ${ci.dl.map(x=>`caja ${esc(x.caja)} #${esc(x.serie)}`).join(", ")}</span>`:""}</div>
+  ${dif.length?`<div class="al warn">Diferencias con el pedido: ${dif.map(esc).join(" · ")}</div>`:""}
+  ${ci.kgb&&Math.abs(ci.kgb-T.kgb)>TOL_KG?`<div class="al warn">La báscula (${fmtN(ci.kgb)} kg) y el peso calculado (${fmtN(T.kgb)} kg) se diferencian en ${fmtN(Math.abs(ci.kgb-T.kgb))} kg.</div>`:""}
+  ${ci.t?`<p class="muted small">Por ${esc(persona(ci.e,ci.n))} · ${esc(new Date(ci.t).toLocaleString("es-CO",{dateStyle:"short",timeStyle:"short"}))}</p>`:""}`
+ :`<p class="muted small">${P?"Cuando planta termine de empacar, registra aquí cajas, lote, vencimiento, sellos y datalogger.":"Primero debe estar el pedido."}</p>`}`}
+function dlgCierre(id){const d=des().get(id),P=pedV(d),ci=cierres().get(id)||{};if(!P)return;
+ const base=P.items.map(i=>{const x=(ci.items||[]).find(y=>y.c===i.c)||{};return{c:i.c,d:i.d,lbc:+i.lbc||10,cj:x.cj??Math.round(i.lb/(+i.lbc||10)),lote:x.lote||"",vence:x.vence||""}});
+ const dd=$("#dlg2");dd.innerHTML=`<div class="dlg-h"><h3>Cierre de planta · ${esc(nomDes(id,d))}</h3></div><div class="dlg-b">
+ <p class="muted small">Cajas que realmente salen de cada referencia. Las de más o de menos frente al pedido quedan resaltadas.</p>
+ <div class="row" style="gap:8px;margin:0 0 8px;flex-wrap:wrap"><label class="f-in">Lote para todas<input class="inp mono" id="ci-lt" style="width:120px"></label><label class="f-in">Vence para todas<input class="inp" type="date" id="ci-vt"></label><button class="btn sm" id="ci-ap">Aplicar a todas</button></div>
+ <div class="scroll"><table class="cmp-t"><thead><tr><th>Referencia</th><th class="num">Pedido</th><th class="num">Cajas que salen</th><th>Lote</th><th>Vence</th></tr></thead><tbody>
+ ${base.map((i,k)=>`<tr><td><b class="mono">${esc(i.c)}</b><span class="sub">${esc(i.d)}</span></td><td class="num">${fmtN(Math.round((P.items[k].lb)/(i.lbc)))}</td><td class="num"><input class="inp" inputmode="numeric" data-ck="${k}" value="${esc(i.cj)}" style="width:80px"></td><td><input class="inp mono" data-lk="${k}" value="${esc(i.lote)}" style="width:110px"></td><td><input class="inp" type="date" data-vk="${k}" value="${esc(i.vence)}"></td></tr>`).join("")}</tbody></table></div>
+ <div class="fgrid"><label class="f">Peso de báscula (kg brutos)<input class="inp" inputmode="decimal" id="ci-kg" value="${esc(ci.kgb??"")}"></label><label class="f">Sellos / precintos<input class="inp mono" id="ci-se" value="${esc(ci.sellos||"")}"></label>
+ <label class="f wide">Datalogger (una línea por equipo: número de caja; serie)<textarea id="ci-dl" rows="2" placeholder="15; 261052201D">${esc((ci.dl||[]).map(x=>`${x.caja}; ${x.serie}`).join("\n"))}</textarea></label></div>
+ <label class="chk"><input type="checkbox" id="ci-ok"${ci.cerrado?" checked":""}> Cierre terminado (todo empacado)</label><p class="small" id="ci-tot"></p></div>
+ <div class="dlg-f"><button class="btn" id="ci-c">Cancelar</button><button class="btn pri" id="ci-g">Guardar</button></div>`;
+ const leer=()=>base.map((i,k)=>({c:i.c,d:i.d,lbc:i.lbc,cj:numTxt(dd.querySelector(`[data-ck="${k}"]`).value)||0,lote:dd.querySelector(`[data-lk="${k}"]`).value.trim(),vence:dd.querySelector(`[data-vk="${k}"]`).value}));
+ const tot=()=>{const L=leer(),T=totPed(L.map(x=>({...x,lb:x.cj*x.lbc})));base.forEach((i,k)=>{const e=dd.querySelector(`[data-ck="${k}"]`);const pc=Math.round(P.items[k].lb/i.lbc);e.style.background=L[k].cj!==pc?"var(--warn-bg)":""});$("#ci-tot").textContent=`${fmtN(T.cj)} cajas · ${fmtN(T.lb)} lb · ${fmtN(T.kgn)} kg netos · ${fmtN(T.kgb)} kg brutos calculados`};
+ dd.querySelectorAll("input").forEach(i=>i.addEventListener("input",tot));tot();
+ $("#ci-ap").onclick=()=>{const l=val("ci-lt"),v=$("#ci-vt").value;base.forEach((i,k)=>{if(l)dd.querySelector(`[data-lk="${k}"]`).value=l;if(v)dd.querySelector(`[data-vk="${k}"]`).value=v})};
+ dd.classList.add("ancho2");dd.addEventListener("close",()=>dd.classList.remove("ancho2"),{once:true});
+ $("#ci-c").onclick=()=>dd.close();
+ $("#ci-g").onclick=ev=>guardando(ev.target,async()=>{const L=leer();const dl=val("ci-dl").split("\n").map(s=>s.split(/[;,]/).map(x=>x.trim())).filter(x=>x[0]||x[1]).map(([caja,serie])=>({caja:caja||"",serie:serie||""}));
+  const cerrado=$("#ci-ok").checked;if(cerrado&&L.some(x=>x.cj>0&&(!x.lote||!x.vence)))throw{message:"Para terminar el cierre, cada referencia que sale debe tener lote y vencimiento."};
+  const cur=cierres().get(id)||{};await DB.set(COL.cie,id,{...cur,items:L.map(({d,...x})=>x),kgb:numV("ci-kg"),sellos:val("ci-se"),dl,cerrado,t:ahora(),e:ME(),n:MINOM(),log:[...(cur.log||[]),{t:ahora(),e:ME(),n:MINOM(),a:cerrado?"terminó el cierre":"guardó el cierre"}].slice(-20)});
+  dd.close();toast(cerrado?"Cierre terminado.":"Cierre guardado.");dlgDespacho(id)});
+ dd.showModal()}
+/* ---------- Documentos del despacho, con horas límite ---------- */
+function docsDe(d){const dxb=d.destino==="DXB";const ci=cierres().get(d._id)||{};const nv=d.ped?.v?.length||0;
+ const L=[["aunap","Prefactura y AUNAP","antes"],["ped","Pedido aceptado por planta","auto",!!(ci.acep&&ci.acep.v===nv&&nv)],["cie","Cierre de planta","auto",!!ci.cerrado],["cartas","Cartas firmadas y selladas","dia"],["fv","Factura de venta","dia",!!d.fv],["opd","OPD","dia"],["envio","Documentos enviados a la agencia","dia"]];
+ if(dxb)L.push(["invima","Carta de admisibilidad INVIMA","dia"],["pl","Packing list","dia"],["cis","CIS (lo tramita la agencia)","dia"],["fbt","Factura de Belmira Trout (la envían de allá)","dia"]);
+ L.push(["dex","DEX","seg",!!d.dex?.num],["fa","Factura de la agencia revisada","seg",d.fa==="aceptada"||d.fa==="nota"]);
+ return L.map(([k,t,cu,auto])=>{const m=d.docs?.[k];const ok=auto!==undefined?auto:!!m;const lim=cu==="antes"?addD(d.fecha,-1)+" 23:59":cu==="dia"?d.fecha+" 12:00":null;
+  const ahora0=new Date(Date.now()-5*36e5).toISOString().slice(0,16).replace("T"," ");return{k,t,cu,auto:auto!==undefined,ok,m,lim,tarde:!ok&&lim&&ahora0>lim}})}
+function secDocs(id,d){d={...d,_id:id};const L=docsDe(d);const n=L.filter(x=>x.ok).length;
+ return`<div class="sec-h"><h4 class="sec">Documentos <span class="chip${n===L.length?" ok":""}">${n} de ${L.length}</span></h4>${(S.edita||S.rol==="planta")&&pedV(d)?`<button class="btn sm" id="f-cartas">Cartas y packing list</button>`:""}</div>
+ <div class="docs-l">${L.map(x=>`<label class="doc-it${x.tarde?" tarde":""}"><input type="checkbox" data-doc="${x.k}"${x.ok?" checked":""}${x.auto||!S.edita||d.anulado?" disabled":""}><span><b>${esc(x.t)}</b><span class="sub">${x.ok?(x.m?`${esc(persona(x.m.e,x.m.n))} · ${esc(new Date(x.m.t).toLocaleString("es-CO",{dateStyle:"short",timeStyle:"short"}))}`:"Listo"):x.lim?`${x.tarde?"Atrasado · ":""}Límite: ${fecha(x.lim.slice(0,10))} ${x.lim.slice(11)}`:x.cu==="seg"?"Seguimiento: puede tardar 1–2 semanas":"Se marca solo"}</span></span></label>`).join("")}</div>`}
+function bindF2(id){const d=des().get(id);
+ if($("#f-popdf"))$("#f-popdf").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)subirPO(id,f)};
+ if($("#f-ped"))$("#f-ped").onclick=()=>dlgPedido(id);if($("#f-pref"))$("#f-pref").onclick=()=>dlgPref(id);if($("#f-cie"))$("#f-cie").onclick=()=>dlgCierre(id);if($("#f-cartas"))$("#f-cartas").onclick=()=>dlgCartas(id);
+ if($("#f-acep"))$("#f-acep").onclick=ev=>guardando(ev.target,async()=>{const nv=des().get(id).ped.v.length,cur=cierres().get(id)||{};await DB.set(COL.cie,id,{...cur,acep:{v:nv,t:ahora(),e:ME(),n:MINOM()},log:[...(cur.log||[]),{t:ahora(),e:ME(),n:MINOM(),a:`aceptó la versión ${nv} del pedido`}].slice(-20)});toast(`Aceptaste la versión ${nv} del pedido.`);dlgDespacho(id)});
+ document.querySelectorAll("[data-doc]").forEach(c=>c.onchange=async()=>{const cur=des().get(id),docs={...(cur.docs||{})};if(c.checked)docs[c.dataset.doc]={t:ahora(),e:ME(),n:MINOM()};else delete docs[c.dataset.doc];try{await DB.set(COL.des,id,{...cur,docs});dlgDespacho(id)}catch(e){toast(e.message,5000);c.checked=!c.checked}})}
+/* Alertas y pendientes de la fase 2 */
+function alertasF2(id,d){const A=[];if(d.anulado)return A;const h=hoy(),f=d.fecha||h,P=pedV(d),ci=cierres().get(id)||{},nv=d.ped?.v?.length||0;
+ if(!P&&f>=h&&f<=addD(h,3))A.push(["warn",`El despacho es ${f===h?"hoy":"en "+dias(h,f)+" día(s)"} y no tiene pedido.`]);
+ if(P&&!(ci.acep&&ci.acep.v===nv)&&f>=h)A.push(["warn",`Planta no ha aceptado la versión ${nv} del pedido.`]);
+ if(P&&!d.pref?.g&&f<=addD(h,1)&&f>=h)A.push(["bad","Falta la prefactura/AUNAP (debe hacerse mínimo 24 horas antes)."]);
+ if(d.pref?.g&&P){const T=totPed(P.items),IC=itemsCierre(d,ci),TC=IC?totPed(IC):null;const ex=GRUPOS.filter(([g])=>(T.grupos[g]||0)>(+d.pref.g[g]||0)||(TC?.grupos[g]||0)>(+d.pref.g[g]||0));if(ex.length)A.push(["bad",`El pedido o el cierre pasan la prefactura/AUNAP en ${ex.map(([,n])=>n.toLowerCase()).join(", ")}.`])}
+ if(P&&!ci.cerrado&&f<=h&&!d.dex?.num)A.push(["warn","Falta el cierre de planta."]);
+ if(f>=addD(h,-1)&&f<=addD(h,1)){const L=docsDe({...d,_id:id}).filter(x=>x.tarde);if(L.length)A.push(["bad",`Documentos atrasados: ${L.map(x=>x.t.toLowerCase()).join(", ")}.`])}
+ return A}
+function pendPlanta(){const L=[];if(S.rol!=="planta"||!DB.listo(COL.des))return L;const h=hoy();
+ for(const[id,d]of des()){if(d.anulado||!d.fecha||d.fecha<addD(h,-3))continue;const P=pedV(d),ci=cierres().get(id)||{},nv=d.ped?.v?.length||0;if(!P)continue;
+  if(!(ci.acep&&ci.acep.v===nv))L.push([id,nv>1&&ci.acep?`El pedido cambió (versión ${nv}): acéptalo`:"Pedido nuevo por aceptar","warn"]);
+  else if(!ci.cerrado&&d.fecha<=addD(h,1))L.push([id,d.fecha<h?"Cierre de planta atrasado":"Cierre de planta pendiente",d.fecha<h?"bad":"warn"])}
+ return L.sort((a,b)=>String(des().get(a[0]).fecha).localeCompare(String(des().get(b[0]).fecha)))}
+/* ---------- Cartas y packing list (se imprimen o se guardan en PDF desde el navegador) ---------- */
+const MESC=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+const AEROC={MED:["AEROPUERTO JOSE MARIA CORDOBA","Rionegro","MEDELLIN"],BOG:["AEROPUERTO INTERNACIONAL EL DORADO","Bogotá","BOGOTA"]};
+const DESTL={MIA:"MIAMI EE. UU.",LAX:"LOS ANGELES EE. UU.",DXB:"DUBAI (DXB)",YYZ:"TORONTO CANADA",YUL:"MONTREAL CANADA",YVR:"VANCOUVER CANADA",JFK:"NUEVA YORK EE. UU."};
+const DEST0={"MED|AVIANCA":"DEPARTAMENTO DE SEGURIDAD\nTAMPA","BOG|EMIRATES":"EMIRATES SUCURSAL COLOMBIA"};
+function datosCarta(id,firm){const d=des().get(id),ci=cierres().get(id)||{},C=cartasCfg(),P=pedV(d),IC=itemsCierre(d,ci)||[];const ae=String(d.aerolinea||aerolDe(d.guia)||"").toUpperCase();const ap=AEROC[d.origen]||AEROC.MED;
+ const T=totPed(IC.length?IC:(P?.items||[]));const gs=Object.keys(T.grupos);const cong=gs.some(g=>g[1]==="C"),fres=gs.some(g=>g[1]==="F");
+ const desc=gs.some(g=>g[0]==="A")&&gs.length===1?(cong?"TRUCHA AHUMADA CONGELADA":"TRUCHA AHUMADA"):fres&&cong?"TRUCHA FRESCA Y CONGELADA":cong?"TRUCHA CONGELADA":"TRUCHA FRESCA";
+ const part=[...new Set(gs.map(g=>C.partidas?.[g]||PART0[g]))].join(" – ");const t=d.transp||{},emp=TRANSP().find(e=>e.id===t.emp);const ag=agencias().find(a=>a.id===d.agencia)||{};
+ const dest=(C.dest||{})[`${d.origen}|${ae}`]||DEST0[`${d.origen}|${ae}`]||"";const f=new Date((d.fecha||hoy())+"T12:00:00");
+ return{d,ci,f:`Medellín, ${f.getDate()} ${MESC[f.getMonth()][0].toUpperCase()+MESC[f.getMonth()].slice(1)} ${f.getFullYear()}`,firm,ae,ap,dest,desc,part,piezas:T.cj||d.cajas||0,guia:d.guia||"",
+  cons:C.consignatario||"BELMIRA TROUT SEAFOOD CORP.",destino:DESTL[d.destino]||d.destino,ruta:`${ap[2]}-${DESTL[d.destino]||d.destino}`,emp:emp?(emp.propio?"PARTICULAR":emp.nombre.toUpperCase()):"",
+  cond:t.cond||{},placa:t.placa||"",sellos:ci.sellos||"",dl:ci.dl||[],agN:(ag.nombre||"").toUpperCase(),agNit:(C.nit||{})[d.agencia]||ag.nit||"",cliente:(C.clientes||{})[d.destino]||null,fv:d.fv||"",PO:d.ped?.po||"",IC,T}}
+const NIT_B="800.192.049-5";
+function cartaHTML(k,x){const fi=x.firm||{};const yo=`Yo ${fi.nombre||"________"} identificado con cédula de ciudadanía ${fi.cc||"________"}${fi.exp?` expedida en ${fi.exp}`:""}, en condición de ${fi.cargo||"________"} de la empresa TRUCHAS BELMIRA SAS con Nit ${NIT_B}`;
+ const firma=`<table class="fir"><tr><td>__________________________________<br>${(fi.nombre||"").toUpperCase()}<br>${(fi.cargo||"").toUpperCase()}<br>CC ${fi.cc||""}</td><td>__________________________________<br>AGENCIA DE CARGA<br>${x.agN}<br>${x.agNit?"NIT: "+x.agNit:""}</td></tr></table>`;
+ const aer=`Señores:<br>${(x.dest||`AEROLÍNEA ${x.ae}`).split("\n").join("<br>")}<br>${x.ap[0]}<br>${x.ap[1]}`;const pol=`Señores:<br>BASE OPERATIVA<br>POLICIA ANTINARCOTICOS<br>${x.ap[0]}<br>${x.ap[1]}`;
+ const resp=a=>`<p>${x.f}</p><p>${a}</p><p><b>REF: CARTA DE RESPONSABILIDAD</b></p><p>${yo} certifico que el contenido de la presente carga se ajusta a lo declarado en la Guía Aérea (master/Hija) ${x.guia} correspondiente a nuestro despacho así:</p>
+  <p class="dat">CONSIGNATARIO FINAL: ${x.cons}<br>DESTINO: ${x.destino}<br>RUTA: ${x.ruta}<br>DESCRIPCION GENERAL DE LA MERCANCIA: ${x.desc}<br>TOTAL DE PIEZAS: ${x.piezas}<br>SELLOS/PRECINTOS: ${x.sellos}<br>PARTIDA ARANCELARIA: ${x.part}<br>AEROLINEA: ${x.ae}<br>EMPRESA TRANSPORTADORA: ${x.emp}<br>NOMBRE DEL CONDUCTOR: ${(x.cond.nombre||"").toUpperCase()}<br>CC. ${x.cond.cc||""}<br>NÚMERO DE CELULAR O TELEFONO FIJO: ${x.cond.cel||""}<br>PLACA: ${x.placa}</p>
+  <p>Nota: (La carga contiene gel refrigerante, para conservar temperatura del producto)</p><p class="j">Nos hacemos responsables por el contenido de esta carga ante las autoridades colombianas, extranjeras y ante el transportador aéreo en caso que se encuentren sustancias o elementos narcóticos, explosivos ilícitos o prohibidos (estipulados en las normas internacionales a excepción de aquellos que expresamente se han declarado como tal), armas o partes de ellas, municiones, material de guerra o sus partes, u otros elementos que no cumplan con las obligaciones legales establecidas para este tipo de carga siempre que se conserve sus empaques, características y sellos originales con las que sea entregada al transportado aéreo. El embarque ha sido preparado en lugares con óptimas condiciones de seguridad y protegido de toda intervención ilícita durante su preparación, embalaje, almacenamiento y transporte hacia las instalaciones de la aerolínea y cumple con todos los requisitos exigidos por la ley, y normas fitosanitarias.</p><p>Atentamente,</p>${firma}`;
+ if(k==="resp_aer")return resp(aer);if(k==="resp_pol")return resp(pol);
+ if(k==="neveras")return`<p>${x.f}</p><p>${aer}</p><p><b>REF: EMPAQUE EN NEVERAS TOTALMENTE BLANCAS</b></p><p>${yo}, me permito informar un empaque diferente al usual en ${x.piezas} neveras de Icopor, de la exportación de la empresa TRUCHAS BELMIRA SAS, con Guía Aérea ${x.guia}, las cuales por políticas del cliente y temas de confidencialidad de datos fueron solicitadas de esta manera.</p><p>Cordialmente</p>${firma}`;
+ if(k==="termo")return`<p>${x.f}</p><p>${aer}</p><p><b>REF: TERMO REGISTROS</b></p><p>La presente es para reportar ${x.dl.length} termo registro${x.dl.length===1?"":"s"} dentro de ${x.dl.map(y=>`la Caja #${y.caja}`).join(" y ")} (un termógrafo interno) ${x.dl.map(y=>`#${y.serie}`).join(" y ")} de CI. TRUCHAS BELMIRA SAS, con guía AWB ${x.guia} con el fin de tener registro de la temperatura.</p><p>Agradezco su colaboración.</p><p>Cordialmente</p>${firma}`;
+ if(k==="invima"){const c=x.cliente||{};const prods=[...new Set(Object.keys(x.T.grupos).map(g=>GRN[g].toUpperCase()))].join(", ");const rep=cartasCfg().rep||{};
+  return`<p>${x.f}</p><p>Señores.<br>INSTITUTO NACIONAL DE VIGILANCIA DE MEDICAMENTOS Y ALIMENTOS – INVIMA<br>Dirección Operaciones Sanitarias.<br>Grupo de Control en Puertos, Aeropuertos y Pasos de Frontera<br>Bogotá, Colombia</p><p><b>REF: COMPROMISO RESPONSABILIDAD PROCESO EXPORTACIÓN<br>AWB ${x.guia} ${prods} DE TRUCHA</b></p><p>Respetados Sres. INVIMA.</p><p class="j">Por medio de la presente, teniendo en cuenta que el ${prods} DE TRUCHA no tiene proceso o convenio de admisibilidad para Emiratos Árabes Unidos, nos hacemos responsables del proceso de exportación aérea que estamos llevando a cabo por La Terminal de Carga del aeropuerto ${x.ap[0].replace("AEROPUERTO ","")} de ${x.ap[1]}, para nuestro cliente ${c.nombre||"________"}, ubicado en la dirección ${c.dir||"________"}, amparado con la factura de venta electrónica ${x.fv||"________"}.</p><p>Cordialmente,</p><p>__________________________________<br>${rep.nombre||""}<br>${rep.cargo||"Representante Legal"}<br>CI. TRUCHAS BELMIRA SAS</p>`}
+ return""}
+function packingHTML(x){const L=[];for(const i of x.IC)for(let n=0;n<i.cj;n++){const net=i.lbc*LB_KG;L.push([i.c,i.d,net,net+cajaDe(i.lbc).emp,i.vence])}
+ const tn=L.reduce((s,r)=>s+r[2],0),tb=L.reduce((s,r)=>s+r[3],0);const lotes=[...new Set(x.IC.map(i=>i.lote).filter(Boolean))].join(", ");const fd=d=>d?d.split("-").reverse().join("/"):"";
+ return`<h2 style="text-align:center">PACKING LIST</h2><table class="pl-h"><tr><td><b>DISPATCH DATE</b></td><td>${fd(x.d.fecha)}</td><td><b>MASTER LOT</b></td><td>${esc(lotes)}</td><td><b>ORDER NUMBER</b></td><td>${esc(x.PO?"PO "+x.PO:"")}</td></tr><tr><td><b>AWB</b></td><td>${esc(x.guia)}</td><td><b>INVOICE</b></td><td>${esc(x.fv)}</td><td><b>DESTINATION</b></td><td>${esc(x.destino)}</td></tr></table>
+ <table class="pl"><thead><tr><th>Product Description</th><th>Boxes</th><th>Net Weight (kg)</th><th>Gross Weight (kg)</th><th>Expiration Date (dd/mm/yyyy)</th></tr></thead><tbody>${L.map(r=>`<tr><td>${esc(r[0])} - ${esc(r[1])}</td><td>1</td><td>${r[2].toFixed(2)}</td><td>${r[3].toFixed(2)}</td><td>${fd(r[4])}</td></tr>`).join("")}</tbody>
+ <tfoot><tr><th>TOTAL</th><th>${L.length}</th><th>${tn.toFixed(2)}</th><th>${tb.toFixed(2)}</th><th></th></tr></tfoot></table>`}
+function dlgCartas(id){const d=des().get(id),C=cartasCfg(),F=C.firmantes||[],ci=cierres().get(id)||{};const ae=String(d.aerolinea||aerolDe(d.guia)||"").toUpperCase();const dxb=d.destino==="DXB";
+ const tieneDest=!!((C.dest||{})[`${d.origen}|${ae}`]||DEST0[`${d.origen}|${ae}`]);
+ const L=[["resp_aer","Responsabilidad · aerolínea",true],["resp_pol","Responsabilidad · Policía Antinarcóticos",true],["neveras","Neveras totalmente blancas",true],["termo","Termo registros (datalogger)",(ci.dl||[]).length>0],["invima","Admisibilidad INVIMA (Emiratos)",dxb],["pl","Packing list",dxb]];
+ const falta=[!ci.cerrado&&"el cierre de planta no está terminado",!d.guia&&"falta la guía",!d.transp?.cond&&"falta el conductor",!ci.sellos&&"faltan los sellos",!tieneDest&&`no hay destinatario configurado para ${ae} desde ${d.origen} (Ajustes › Cartas)`,!F.length&&"no hay firmantes configurados (Ajustes › Cartas)"].filter(Boolean);
+ const dd=$("#dlg2");dd.innerHTML=`<div class="dlg-h"><h3>Cartas y packing list · ${esc(nomDes(id,d))}</h3></div><div class="dlg-b">
+ ${falta.length?`<div class="al warn">Antes de imprimir: ${falta.map(esc).join("; ")}.</div>`:""}
+ <label class="f">Firma<select class="inp" id="ca-f">${F.map((f,i)=>`<option value="${i}">${esc(f.nombre)} · ${esc(f.cargo)}</option>`).join("")||"<option value=''>Sin firmantes</option>"}</select></label>
+ <div class="docs-l" style="margin-top:10px">${L.map(([k,t,on])=>`<label class="doc-it"><input type="checkbox" data-ca="${k}"${on?" checked":""}><span><b>${t}</b>${k!=="pl"&&k!=="invima"?'<span class="sub">2 copias</span>':""}</span></label>`).join("")}</div>
+ <p class="muted small">Se abre una página lista para imprimir o guardar en PDF. Las cartas usan los datos del despacho, del pedido y del cierre.</p></div>
+ <div class="dlg-f"><button class="btn" id="ca-c">Cerrar</button><button class="btn pri" id="ca-ok">Abrir para imprimir</button></div>`;
+ $("#ca-c").onclick=()=>dd.close();
+ $("#ca-ok").onclick=()=>{const firm=F[+$("#ca-f").value]||null;const x=datosCarta(id,firm);const sel=[...dd.querySelectorAll("[data-ca]:checked")].map(c=>c.dataset.ca);if(!sel.length){toast("Elige al menos un documento.");return}
+  const pag=[];for(const k of sel){if(k==="pl"){pag.push(packingHTML(x));continue}const h=cartaHTML(k,x);if(k==="invima")pag.push(h);else pag.push(h,h)}
+  const w=window.open("","_blank");if(!w){toast("El navegador bloqueó la ventana. Permite ventanas emergentes para esta página.",6000);return}
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Cartas ${esc(x.guia)}</title><style>body{font:12pt/1.45 Arial,sans-serif;color:#000;margin:0}.pg{padding:22mm 20mm;page-break-after:always;max-width:180mm}.pg:last-child{page-break-after:auto}.j{text-align:justify}.dat{line-height:1.6}.fir{width:100%;margin-top:28px;font-size:11pt}.fir td{width:50%;vertical-align:top;padding-right:12px}.pl,.pl-h{width:100%;border-collapse:collapse;font-size:10pt}.pl td,.pl th,.pl-h td{border:1px solid #444;padding:4px 6px}.pl td:nth-child(n+2),.pl th:nth-child(n+2){text-align:right}.pl td:first-child{width:58%}@media screen{body{background:#eee}.pg{background:#fff;margin:12px auto;box-shadow:0 2px 8px rgba(0,0,0,.15)}}@page{size:letter;margin:0}</style></head><body>${pag.map(p=>`<div class="pg">${p}</div>`).join("")}<script>setTimeout(()=>print(),400)<\/script></body></html>`);w.document.close()};
+ dd.showModal()}
+/* ---------- Ajustes: catálogo de referencias y datos para cartas ---------- */
+function panelF2(){if(!S.edita)return"";const C=cartasCfg(),n=refs().length;
+ return`<div class="panel"><h3>Catálogo de referencias</h3><p class="muted small">${n?`${n} referencias cargadas.`:"Sin catálogo."} Se carga desde el Excel de la proforma (hoja «base de datos ref nueva»: código antiguo, código nuevo, descripción, tipo de caja, línea).</p><label class="btn sm"><input type="file" accept=".xls,.xlsx" id="a-refs" hidden>Cargar catálogo (Excel)</label> <span class="small" id="a-refs-r"></span></div>
+ <div class="panel"><h3>Cartas</h3><p class="muted small">Estos datos solo se guardan en la base de datos (no en el código). Firmantes: uno por línea «nombre; cédula; expedida en; cargo».</p>
+ <div class="fgrid"><label class="f wide">Firmantes<textarea id="a-fir" rows="3">${esc((C.firmantes||[]).map(f=>[f.nombre,f.cc,f.exp,f.cargo].join("; ")).join("\n"))}</textarea></label>
+ <label class="f">Representante legal (carta INVIMA)<input class="inp" id="a-rep" value="${esc(C.rep?.nombre||"")}"></label><label class="f">Consignatario final<input class="inp" id="a-cons" value="${esc(C.consignatario||"BELMIRA TROUT SEAFOOD CORP.")}"></label>
+ <label class="f wide">Destinatarios de aerolínea: una línea por «ORIGEN|AEROLÍNEA = texto» (usa / para saltos de línea)<textarea id="a-dest" rows="3" placeholder="MED|LATAM = LATAM CARGO COLOMBIA / DEPARTAMENTO DE SEGURIDAD">${esc(Object.entries(C.dest||{}).map(([k,v])=>`${k} = ${String(v).split("\n").join(" / ")}`).join("\n"))}</textarea></label>
+ <label class="f wide">NIT de las agencias: «agencia = NIT»<textarea id="a-nit" rows="2" placeholder="andes = 901141345">${esc(Object.entries(C.nit||{}).map(([k,v])=>`${k} = ${v}`).join("\n"))}</textarea></label>
+ <label class="f wide">Clientes por destino (carta INVIMA): «DXB = nombre; dirección»<textarea id="a-cli" rows="2">${esc(Object.entries(C.clientes||{}).map(([k,v])=>`${k} = ${v.nombre}; ${v.dir}`).join("\n"))}</textarea></label>
+ ${GRUPOS.map(([g,nm])=>`<label class="f">Partida ${nm.toLowerCase()}<input class="inp mono" data-part="${g}" value="${esc(C.partidas?.[g]||PART0[g])}"></label>`).join("")}</div>
+ <button class="btn pri sm" id="a-cartas">Guardar datos de cartas</button></div>`}
+function bindF2Aju(){if($("#a-refs"))$("#a-refs").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;const r=$("#a-refs-r");r.textContent="Leyendo…";
+  try{const X=await cargarXLSX();const wb=X.read(await f.arrayBuffer());const sh=wb.Sheets[wb.SheetNames.find(n=>/base de datos ref/i.test(n))||wb.SheetNames[0]];const rows=X.utils.sheet_to_json(sh,{header:1,defval:""});
+   const L=[];for(const x of rows.slice(1)){const a=String(x[0]).trim(),n=String(x[1]).trim(),d=String(x[2]).trim(),t=String(x[3]).trim(),l=String(x[4]).trim();if(!(a||n)||!d)continue;L.push([a.toUpperCase(),n.toUpperCase(),d,t,l])}
+   if(!L.length)throw{message:"No encontré referencias en el archivo."};await DB.set(COL.cfg,"referencias",{lista:L,t:ahora(),e:ME(),n:MINOM()});r.textContent=`${L.length} referencias cargadas.`;render()}catch(x){r.textContent=x.message||"No se pudo leer el archivo."}};
+ if($("#a-cartas"))$("#a-cartas").onclick=ev=>guardando(ev.target,async()=>{const lin=id=>val(id).split("\n").map(s=>s.trim()).filter(Boolean);
+  const firmantes=lin("a-fir").map(s=>{const[nombre,cc,exp,cargo]=s.split(";").map(x=>(x||"").trim());return{nombre,cc,exp,cargo}}).filter(f=>f.nombre);
+  const kv=id=>Object.fromEntries(lin(id).map(s=>{const i=s.indexOf("=");return i>0?[s.slice(0,i).trim(),s.slice(i+1).trim()]:null}).filter(Boolean));
+  const dest=Object.fromEntries(Object.entries(kv("a-dest")).map(([k,v])=>[k.toUpperCase().replace(/\s/g,""),v.split("/").map(x=>x.trim()).join("\n")]));
+  const clientes=Object.fromEntries(Object.entries(kv("a-cli")).map(([k,v])=>{const[nombre,...r]=v.split(";");return[k.toUpperCase(),{nombre:nombre.trim(),dir:r.join(";").trim()}]}));
+  const partidas={};document.querySelectorAll("[data-part]").forEach(i=>{if(i.value.trim())partidas[i.dataset.part]=i.value.trim()});
+  const cur=cartasCfg();await DB.set(COL.cfg,"cartas",{...cur,firmantes,rep:{nombre:val("a-rep"),cargo:"Representante Legal"},consignatario:val("a-cons"),dest,nit:kv("a-nit"),clientes,partidas,t:ahora(),e:ME(),n:MINOM()});toast("Datos de cartas guardados.")})}
+
 /* ===== Avisos de la app (notificaciones al celular o PC, aunque la app esté cerrada) ===== */
 const AV={pub:"BByXhC1kCP3BUeE2hIszSsv1AEiZNOltUbNCuInjPW_EN-YeqBmeo2r5DQwMP6Qvndi7FonVttlgbYb0GK-lWyE",
  ok(){return"serviceWorker"in navigator&&"PushManager"in window&&"Notification"in window},
@@ -1386,7 +1613,7 @@ async function init(){$("#bell").onclick=verPendientes;
   const mb=document.querySelector(".modbtn");if(mb)mb.addEventListener("click",e=>{if(!matchMedia("(max-width:760px)").matches)return;e.preventDefault();BelAyuda.menu(mb,[{t:"Cambiar de módulo",f:()=>{location.href=mb.href}},{t:"Reportar un problema",f:()=>BelAyuda.reportar()},...(esAdm?[{t:"Ver reportes de problemas",f:()=>BelAyuda.verReportes()}]:[])])})}
  DB=makeDb(sb);dlg.addEventListener("close",()=>{if(!document.querySelector("dialog[open]"))render()});
  /* Planta solo carga los despachos: la base de datos no le entrega costos ni tarifas */
- for(const c of [COL.des,COL.cfg,COL.nov,...(S.costos?[COL.cos,COL.tar]:[])])DB.on(c,()=>{if(!dlg.open)render();else alDia()});
+ for(const c of [COL.des,COL.cfg,COL.nov,COL.cie,...(S.costos?[COL.cos,COL.tar]:[])])DB.on(c,()=>{if(!dlg.open)render();else alDia()});
  ir()}
 function rolDe(u){const am=u?.app_metadata||{};return am.rol==="admin"?"admin":(am.modulos&&am.modulos.logistica)||""}
 /* Si cambia el despacho abierto y no se ha escrito nada, se vuelve a pintar */
