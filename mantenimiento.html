@@ -426,6 +426,8 @@ const IDB={p:null,open(){return this.p||(this.p=withTimeout(new Promise((res,rej
  async set(k,v){try{const d=await this.open();await new Promise((res,rej)=>{const t=d.transaction("kv","readwrite");t.objectStore("kv").put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch{}}};
 
 /* Datos: carga lo guardado en el equipo y baja solo lo que cambió (igual que Sanidad). */
+/* Guardar sin señal: solicitudes y trabajos, movimientos y préstamos. Una solicitud nueva sin señal toma su número MT- al enviarse. */
+const OBCFG={mod:"mantenimiento",cols:["mant_ordenes","mant_movs","mant_prestamos"],sig:sb=>sb.rpc("siguiente_mant"),num:(n,d)=>({id:"MT-"+String(n).padStart(4,"0"),data:{...d,n}})};
 function makeDb(sb){const cols=new Map(),CK="cache:",saveT={};
  const saveCache=n=>{clearTimeout(saveT[n]);saveT[n]=setTimeout(()=>{const c=cols.get(n);IDB.set(CK+n,{u:S.me.id,t:c.t||null,rev:c.rev||0,docs:[...c.docs]})},1500)};
  const emit=(n,cache)=>{const c=cols.get(n);c.subs.forEach(f=>{try{f()}catch(e){console.error(e)}});if(!cache)saveCache(n)};
@@ -438,7 +440,7 @@ function makeDb(sb){const cols=new Map(),CK="cache:",saveT={};
  async function fetchByIds(n,ids){const out=[];for(let i=0;i<ids.length;i+=100){const{data,error}=await sb.from("documentos").select(sel).eq("coleccion",n).in("id",ids.slice(i,i+100));if(error)throw dbErr(error);out.push(...data)}return out}
  const marca=(c,rows)=>{for(const r of rows)if(r.actualizado&&(!c.t||r.actualizado>c.t))c.t=r.actualizado};
  async function load(n){const c=cols.get(n);
-  if(!c.loaded&&!c.cacheLeido){c.cacheLeido=true;const k=await IDB.get(CK+n);if(k&&k.u===S.me.id&&Array.isArray(k.docs)){c.docs=new Map(k.docs);c.t=k.t;c.rev=k.rev||0;c.loaded=true;emit(n,true)}}
+  if(!c.loaded&&!c.cacheLeido){c.cacheLeido=true;const k=await IDB.get(CK+n);if(k&&k.u===S.me.id&&Array.isArray(k.docs)){c.docs=new Map(k.docs);c.t=k.t;c.rev=k.rev||0;c.loaded=true;overlay(n);emit(n,true)}}
   /* La lista de identificadores solo se revisa una vez al día. */
   try{if(c.t){const revisar=Date.now()-(c.rev||0)>864e5;const[ch,ids]=await withTimeout(Promise.all([fetchSince(n,c.t),revisar?fetchIds(n):null]),25000);
     if(ids){const vivos=new Set(ids.map(r=>r.id));for(const k of [...c.docs.keys()])if(!vivos.has(k))c.docs.delete(k);c.rev=Date.now();
@@ -446,21 +448,60 @@ function makeDb(sb){const cols=new Map(),CK="cache:",saveT={};
     for(const r of ch)c.docs.set(r.id,r.data);marca(c,ch);
    }
    else{const rows=await withTimeout(fetchAll(n),25000);c.docs=new Map(rows.map(r=>[r.id,r.data]));marca(c,rows);c.rev=Date.now()}
-   c.loaded=true;c.err=null;emit(n,false)}
+   overlay(n);c.loaded=true;c.err=null;emit(n,false)}
   catch(e){c.err=dbErr(e);if(c.loaded){if(!S.avisoOffline){S.avisoOffline=true;toast("Sin conexión: se muestran los últimos datos guardados en este equipo.",6000)}setTimeout(()=>load(n),30000)}else emit(n,true)}}
  function col(n){let c=cols.get(n);if(!c){c={docs:new Map(),subs:new Set(),loaded:false};cols.set(n,c);load(n)}return c}
  let oculto=0;const refresh=()=>{for(const n of cols.keys())load(n)};
  window.addEventListener("online",refresh);document.addEventListener("visibilitychange",()=>{if(document.hidden)oculto=Date.now();else if(oculto&&Date.now()-oculto>60000)refresh()});
+
+ /* ---- Guardar sin señal (25 dic 2026): si no hay conexión, el cambio queda en este equipo y se envía cuando vuelva.
+    Antes de enviar se compara con lo que hay en la base: si alguien cambió el mismo registro mientras tanto, no se pisa y se avisa. ---- */
+ const OFFC=new Set(OBCFG.cols),OBK="belmira:ob:"+OBCFG.mod+":"+S.me.id,CFK="belmira:obc:"+OBCFG.mod+":"+S.me.id;
+ const ldO=k=>{try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v:[]}catch(e){return[]}};let OB=ldO(OBK),CF=ldO(CFK),obBusy=false;
+ const estab=x=>JSON.stringify(x,(k,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.keys(v).sort().reduce((o,kk)=>(o[kk]=v[kk],o),{}):v);
+ const obSave=()=>{try{localStorage.setItem(OBK,JSON.stringify(OB));localStorage.setItem(CFK,JSON.stringify(CF))}catch(e){}obPill()};
+ const esRed=e=>!!e&&e.code==="red";
+ const avisoOff=()=>toast("Sin señal: quedó guardado en este equipo y se enviará solo cuando vuelva la conexión.",6000);
+ function encolar(k,n,id,data){const c=col(n),i=OB.findIndex(o=>o.n===n&&o.id===id);if(i>=0)OB[i].data=data;else OB.push({k,n,id,data,base:c.docs.has(id)?estab(c.docs.get(id)):null,tmp:/^TMP-/.test(id),t:Date.now()});c.docs.set(id,data);obSave();emit(n)}
+ const overlay=n=>{const c=cols.get(n);if(c)for(const o of OB)if(o.n===n)c.docs.set(o.id,o.data)};
+ function obPill(){let b=document.getElementById("ob-pill");const n=OB.length,m=CF.length;if(!n&&!m){if(b)b.remove();return}
+  if(!b){b=document.createElement("button");b.id="ob-pill";b.type="button";b.style.cssText="position:fixed;left:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:50;padding:8px 14px;border-radius:999px;border:0;font:600 13px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2);cursor:pointer";b.onclick=()=>{if(CF.length)verConflictos();else{toast("Intentando enviar…");flush()}};document.body.append(b)}
+  b.style.background=m?"#b42318":"#b54708";b.style.color="#fff";b.textContent=m?`${m} cambio${m>1?"s":""} sin aplicar · revisar`:`${n} registro${n>1?"s":""} sin enviar`}
+ function verConflictos(){const d=document.createElement("dialog");d.style.cssText="max-width:min(560px,94vw);border:0;border-radius:14px;padding:0";
+  const pinta=()=>{d.innerHTML=`<div style="padding:16px 18px"><h3 style="margin:0 0 6px">Cambios guardados sin señal que no se aplicaron</h3><p style="margin:0 0 12px;font-size:13px;opacity:.75">Mientras estabas sin conexión, otra persona cambió estos registros. Para no borrar su trabajo, tu cambio no se aplicó. Ábrelo, revisa cómo quedó y decide.</p>
+   ${CF.map((o,i)=>`<div style="border:1px solid #ddd;border-radius:10px;padding:10px;margin:8px 0"><b>${String(o.id).replace(/[<>&]/g,"")}</b> <span style="font-size:12px;opacity:.7">${new Date(o.t).toLocaleString("es-CO",{dateStyle:"short",timeStyle:"short"})}${o.err?" · "+String(o.err).replace(/[<>&]/g,"").slice(0,90):""}</span>
+   <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn sm" data-cfa="${i}">Aplicar mi versión</button><button type="button" class="btn sm" data-cfd="${i}">Descartar mi cambio</button></div></div>`).join("")||"<p>No hay nada pendiente.</p>"}
+   <div style="text-align:right;margin-top:10px"><button type="button" class="btn" data-cfc>Cerrar</button></div></div>`;
+   d.querySelector("[data-cfc]").onclick=()=>{d.close();d.remove()};
+   d.querySelectorAll("[data-cfd]").forEach(b=>b.onclick=()=>{CF.splice(+b.dataset.cfd,1);obSave();pinta()});
+   d.querySelectorAll("[data-cfa]").forEach(b=>b.onclick=()=>{const o=CF.splice(+b.dataset.cfa,1)[0];OB.push({...o,k:o.srv?"set":o.k,base:o.srv?estab(o.srv):null,srv:undefined,err:undefined,t:Date.now()});obSave();flush();pinta()})};
+  pinta();document.body.append(d);d.showModal()}
+ async function flush(){if(obBusy||!OB.length||!navigator.onLine)return;obBusy=true;let env=0;
+  try{while(OB.length){const o=OB[0];
+    if(o.tmp){const{data:num,error:e0}=await withTimeout(OBCFG.sig(sb),15000);if(e0)throw dbErr(e0);if(!(+num>0))throw{message:"No se pudo asignar el número."};const r=OBCFG.num(+num,o.data);
+     const{error}=await withTimeout(sb.from("documentos").insert({coleccion:o.n,id:r.id,data:r.data}),15000);if(error)throw dbErr(error);
+     const c=col(o.n);c.docs.delete(o.id);c.docs.set(r.id,r.data);OB.shift();obSave();emit(o.n);env++;toast(`Se envió lo guardado sin señal: ${r.id}.`,5000);continue}
+    const{data:fr,error:e1}=await withTimeout(sb.from("documentos").select("id,data").eq("coleccion",o.n).in("id",[o.id]),15000);if(e1)throw dbErr(e1);const cur=fr&&fr[0]?fr[0].data:null;
+    if(cur&&estab(cur)===estab(o.data)){OB.shift();obSave();env++;continue}
+    if((o.k==="ins"&&cur)||(o.k!=="ins"&&(cur?estab(cur):null)!==o.base)){CF.push({...o,srv:cur});OB.shift();const c=col(o.n);if(cur)c.docs.set(o.id,cur);else c.docs.delete(o.id);obSave();emit(o.n);toast(`${o.id}: otra persona lo cambió mientras estabas sin señal. Tu cambio no se aplicó; revísalo.`,8000);continue}
+    const q=o.k==="ins"?sb.from("documentos").insert({coleccion:o.n,id:o.id,data:o.data}):sb.from("documentos").upsert({coleccion:o.n,id:o.id,data:o.data});
+    const{error}=await withTimeout(q,15000);if(error)throw dbErr(error);OB.shift();obSave();env++}
+   if(env)toast(env===1?"Se envió el registro guardado sin señal.":`Se enviaron ${env} registros guardados sin señal.`,4500)}
+  catch(e){const x=e&&e.code?e:dbErr(e);if(!esRed(x)){const o=OB.shift();if(o)CF.push({...o,err:x.message||String(e)});obSave()}}
+  finally{obBusy=false}}
+ window.addEventListener("online",()=>setTimeout(flush,1500));setInterval(flush,30000);setTimeout(()=>{obPill();flush()},2500);
  return{col,
   on(n,f){col(n).subs.add(f)},
   docs(n){return col(n).docs},
   listo(n){return col(n).loaded},
   error(n){return col(n).err},
-  async set(n,id,data){const{error}=await sb.from("documentos").upsert({coleccion:n,id,data});if(error)throw dbErr(error);col(n).docs.set(id,data);emit(n)},
+  async set(n,id,data){if(OFFC.has(n)&&(!navigator.onLine||OB.some(o=>o.n===n&&o.id===id))){encolar("set",n,id,data);avisoOff();return}
+   try{const{error}=await withTimeout(sb.from("documentos").upsert({coleccion:n,id,data}),15000);if(error)throw dbErr(error)}catch(e){const x=e&&e.code?e:dbErr(e);if(OFFC.has(n)&&esRed(x)){encolar("set",n,id,data);avisoOff();return}throw x}col(n).docs.set(id,data);emit(n)},
   /* Pedido nuevo: "insert" para que dos pedidos nunca tomen el mismo número */
-  async insert(n,id,data){const{error}=await sb.from("documentos").insert({coleccion:n,id,data});if(error)throw dbErr(error);col(n).docs.set(id,data);emit(n)},
+  async insert(n,id,data){if(OFFC.has(n)&&(!navigator.onLine||/^TMP-/.test(id))){encolar("ins",n,id,data);avisoOff();return}
+   try{const{error}=await withTimeout(sb.from("documentos").insert({coleccion:n,id,data}),15000);if(error)throw dbErr(error)}catch(e){const x=e&&e.code?e:dbErr(e);if(OFFC.has(n)&&esRed(x)){encolar("ins",n,id,data);avisoOff();return}throw x}col(n).docs.set(id,data);emit(n)},
   async siguiente(){const{data,error}=await sb.rpc("siguiente_mant");if(error)throw dbErr(error);if(!(+data>0))throw{message:"No se pudo asignar el número de la solicitud."};return+data},
-  async fresco(n,id){const{data,error}=await sb.from("documentos").select("id,data,actualizado").eq("coleccion",n).in("id",[id]);if(error)throw dbErr(error);const r=data[0];if(r)col(n).docs.set(r.id,r.data);return r?.data},
+  async fresco(n,id){if(OB.some(o=>o.n===n&&o.id===id)||!navigator.onLine)return col(n).docs.get(id);let data,error;try{({data,error}=await withTimeout(sb.from("documentos").select("id,data,actualizado").eq("coleccion",n).in("id",[id]),10000))}catch(e){return col(n).docs.get(id)}if(error){if(esRed(dbErr(error)))return col(n).docs.get(id);throw dbErr(error)}const r=data[0];if(r)col(n).docs.set(r.id,r.data);return r?.data},
   async historial(n,id){const{data,error}=await sb.rpc("historial_doc",{p_col:n,p_id:id});if(error)throw dbErr(error);return data||[]},
   async setMany(n,rows,prog){for(let i=0;i<rows.length;i+=200){const part=rows.slice(i,i+200);const{error}=await sb.from("documentos").upsert(part.map(r=>({coleccion:n,id:r.id,data:r.data})));if(error)throw dbErr(error);
     const c=col(n);for(const r of part)c.docs.set(r.id,r.data);prog&&prog(Math.min(rows.length,i+200))}emit(n)}};
@@ -693,10 +734,10 @@ function dlgNueva(eqPre){const L=[...eqs()].filter(([,e])=>e.estado!=="baja").so
  $("#n-ok").onclick=ev=>guardando(ev.target,async()=>{const et=$("#n-eq").value.trim(),c=(et.match(/·\s*(EQ-\d+)\s*$/)||[])[1];
   if(et&&!c)throw{message:"Elige el equipo de la lista, o déjalo vacío y escribe el lugar."};const lug=$("#n-lug").value.trim(),desc=$("#n-desc").value.trim();
   if(!c&&!lug)throw{message:"Indica el equipo o el lugar."};if(!desc)throw{message:"Describe qué pasa."};
-  const n=await DB.siguiente(),id="MT-"+String(n).padStart(4,"0");
+  let n=null,id;try{n=await DB.siguiente();id="MT-"+String(n).padStart(4,"0")}catch(e){if(!(e&&e.code==="red"))throw e;id="TMP-"+Date.now().toString(36).toUpperCase()}
   const d={n,fecha:hoy(),creada:ahora(),sol:ME(),cc:$("#n-cc").value,tipo:$("#n-tipo").value,prioridad:dlg.querySelector('[name="n-pri"]:checked').value,desc};
   if(c)d.equipo=c;else d.lugar=lug;if($("#n-ino").checked)d.inocuidad=true;
-  await DB.insert(COLM.ord,id,d);dlg.close();toast(`Solicitud ${id} enviada a Mantenimiento.`,4500);render()})}
+  await DB.insert(COLM.ord,id,d);dlg.close();if(!id.startsWith("TMP-"))toast(`Solicitud ${id} enviada a Mantenimiento.`,4500);render()})}
 
 /* Detalle de una solicitud */
 function dlgOrden(id){const o=ords().get(id);if(!o)return;const e=estadoM(o),me=ME(),G=S.gestion,asig=String(o.asignado||"").toLowerCase()===me,TEC=G||asig,sol=String(o.sol||"").toLowerCase()===me;
