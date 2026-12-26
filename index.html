@@ -1759,14 +1759,14 @@ function tbSemana(){const t=new Date(),d=new Date(Date.UTC(t.getFullYear(),t.get
  const w=1+Math.round(((d-w1)/864e5-3+((w1.getUTCDay()+6)%7))/7);return`${y}-W${String(w).padStart(2,"0")}`}
 /* Copia de seguridad (25 dic): descarga todos los documentos de todos los módulos en un archivo JSON. Solo Gerencia. */
 function panelCopia(){let ult="";try{ult=localStorage.getItem("belmira:copia")||""}catch(e){}
- const dias=ult?Math.floor((Date.now()-Date.parse(ult))/864e5):null,vieja=dias===null||dias>35;
+ const dias=ult?Math.floor((Date.now()-Date.parse(ult))/864e5):null,vieja=dias===null||dias>8;
  const est=el("p",{class:"small",style:vieja?"color:var(--warn);font-weight:700":"",text:ult?`Última copia en este equipo: ${new Date(ult).toLocaleDateString("es-CO")} (hace ${dias} día${dias===1?"":"s"}).`:"Aún no se ha descargado una copia en este equipo."});
  const b=el("button",{class:"btn pri",type:"button",onclick:async()=>{b.disabled=true;const t0=b.textContent;try{const L=[];for(let a=0;;a+=1000){b.textContent=`Descargando… ${L.length} registros`;const{data,error}=await sb.from("documentos").select("coleccion,id,data,actualizado").order("coleccion").order("id").range(a,a+999);if(error)throw error;L.push(...data);if(data.length<1000)break}
   const C={};for(const r of L){(C[r.coleccion]=C[r.coleccion]||{})[r.id]={data:r.data,actualizado:r.actualizado}}
   const f=new Date(Date.now()-5*36e5).toISOString().slice(0,10);const blob=new Blob([JSON.stringify({app:"Belmira ERP",fecha:new Date().toISOString(),registros:L.length,colecciones:C})],{type:"application/json"});
-  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`Belmira copia de seguridad ${f}.json`;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
-  try{localStorage.setItem("belmira:copia",new Date().toISOString())}catch(e){}toast(`Copia descargada: ${L.length} registros. Guárdala en Google Drive o en un disco externo.`,7000);est.textContent="Última copia en este equipo: hoy.";est.style.cssText=""}catch(e){toast("No se pudo descargar la copia: "+(e.message||e),7000)}finally{b.disabled=false;b.textContent=t0}}},"Descargar copia de seguridad");
- return el("section",{class:"panel",style:"margin-top:14px"},el("h3",{text:"Copia de seguridad"}),el("p",{class:"small muted",text:"El plan gratuito de Supabase no guarda copias que se puedan descargar. Descarga una copia completa de todos los módulos cada mes y guárdala fuera de la app (Google Drive o disco externo). Los PDF y fotos de soportes no van en la copia."}),est,b)}
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="Belmira copia de seguridad.json";document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
+  try{localStorage.setItem("belmira:copia",new Date().toISOString())}catch(e){}toast(`Copia descargada: ${L.length} registros. Guárdala en tu carpeta de copias y reemplaza la anterior.`,8000);est.textContent="Última copia en este equipo: hoy.";est.style.cssText=""}catch(e){toast("No se pudo descargar la copia: "+(e.message||e),7000)}finally{b.disabled=false;b.textContent=t0}}},"Descargar copia de seguridad");
+ return el("section",{class:"panel",style:"margin-top:14px"},el("h3",{text:"Copia de seguridad"}),el("p",{class:"small muted",text:"El plan gratuito de Supabase no guarda copias que se puedan descargar. Cada lunes te llega un aviso: descarga la copia de todos los módulos y guárdala fuera de la app (Google Drive o disco externo), reemplazando la anterior. Conviene guardar además una copia por mes, por si algo se daña y no se nota a tiempo. Los PDF y fotos de soportes no van en la copia."}),est,b)}
 /* Uso de la base de datos: solo Gerencia */
 function tbSistema(v,resumen){const MB=1048576;const box=el("div",{},el("p",{class:"muted"},"Consultando el uso…"));v.append(box);v.append(panelCopia());
  (async()=>{try{const{data,error}=await sb.rpc("uso_bd");if(error)throw error;S.uso=data;box.textContent="";
@@ -1938,11 +1938,17 @@ const AV={pub:"BByXhC1kCP3BUeE2hIszSsv1AEiZNOltUbNCuInjPW_EN-YeqBmeo2r5DQwMP6Qvn
   const n=document.getElementById("av-no");if(n)n.onclick=()=>{try{localStorage.setItem("belmira:av-no",String(Date.now()))}catch(x){}b.innerHTML=""};
   const s=document.getElementById("av-si");if(s)s.onclick=async()=>{s.disabled=true;s.textContent="Activando…";try{await AV.activar(cli,email);b.innerHTML="";aviso("Avisos activados en este equipo.")}catch(x){s.disabled=false;s.textContent="Activar avisos";aviso(x.message||"No se pudieron activar los avisos.")}}}};
 function showModulos(){/* Si venía de un enlace (por ejemplo un pedido enviado por WhatsApp), vuelve allí después de entrar */
+ /* Aviso semanal de la copia: abre Dashboard › Sistema */
+ if(location.hash==="#copia"){history.replaceState(null,"","#tablero");if(S.mods.tablero==="admin"){S.tbTab="sistema";entrarModulo("tablero");return}}
  try{const v=sessionStorage.getItem("belmira:volver");const mv=(v||"").match(/^https:\/\/belmira1993\.github\.io\/sanidad\/(compras|mantenimiento)\.html/);if(mv&&S.mods[mv[1]]){sessionStorage.removeItem("belmira:volver");location.href=v;return}}catch(e){}
  const box=$("#mbody");box.textContent="";$("#mhola").textContent="Hola, "+(S.me.name||"").split(" ")[0];$("#mcorreo").textContent=S.me.email||"";
  for(const[k,rol]of Object.entries(S.mods).sort((x,y)=>(y[0]==="tablero")-(x[0]==="tablero"))){const m=MODS[k];box.append(el("button",{type:"button",class:"mod-it","data-mod":k,onclick:()=>entrarModulo(k)},
   el("span",{class:"mod-ic"},modIcon(m.ic)),el("span",{class:"mod-tx"},el("b",{text:m.n}),el("span",{text:m.d}),k==="compras"?el("span",{class:"mod-pend",hidden:true}):null),el("span",{class:"mod-rol",text:ROLN[rol]||rol})))}
  {const d=document.createElement("div");d.id="av-ban";box.append(d);AV.pintar(sb,S.me.email,m=>toast(m,5000));AV.iniciar(sb,S.me.email)}
+ /* Recordatorio semanal de la copia de seguridad (solo Gerencia) */
+ if(S.mods.tablero==="admin"){let u="";try{u=localStorage.getItem("belmira:copia")||""}catch(e){}const dd=u?Math.floor((Date.now()-Date.parse(u))/864e5):null;
+  if(dd===null||dd>=7)box.prepend(el("button",{type:"button",class:"mod-it",style:"border:2px solid var(--warn);background:var(--warn-bg)",onclick:()=>{S.tbTab="sistema";entrarModulo("tablero")}},
+   el("span",{class:"mod-ic"},"💾"),el("span",{class:"mod-tx"},el("b",{text:"Hacer la copia de seguridad"}),el("span",{text:dd===null?"Aún no hay copia en este equipo. Toca para descargarla.":`La última fue hace ${dd} días. Toca para descargar la de esta semana.`}))))}
  pintarPendC();vigilarCompras();
  if(window.BelAyuda){$("#mrep").onclick=()=>BelAyuda.reportar();const rb=$("#mreps");if(S.am?.rol==="admin"){rb.hidden=false;const cnt=()=>BelAyuda.contarNuevos().then(n=>{rb.textContent=n?`Reportes (${n})`:"Reportes";rb.classList.toggle("hay",n>0)});rb.onclick=()=>BelAyuda.verReportes(cnt);cnt()}}else $("#mrep").hidden=true;
  $("#modulos").hidden=false}
