@@ -748,7 +748,7 @@ const vistas=()=>VISTAS.filter(v=>!v.solo||(v.solo==="costos"?S.costos:S.edita))
 function pintarNav(){const V=vistas();$("#navm").style.gridTemplateColumns=`repeat(${V.length},1fr)`;$("#navm").style.display=V.length<2?"none":"";$("#navd").style.display=V.length<2?"none":"";
  $("#navd").innerHTML=V.map(v=>`<a href="#${v.id}"${S.vista===v.id?' aria-current="page"':""}>${v.t}</a>`).join("");
  $("#navm").innerHTML=V.map(v=>`<a href="#${v.id}"${S.vista===v.id?' aria-current="page"':""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">${v.ic}</svg>${v.t}</a>`).join("")}
-function ir(){if(dlg.open)dlg.close();const h=location.hash.slice(1);S.vista=vistas().some(v=>v.id===h)?h:"despachos";pintarNav();render();window.scrollTo(0,0)}
+function ir(){if(dlg.open)dlg.close();let h=location.hash.slice(1);const md=h.match(/^despacho:(.+)$/);if(md){S.abrirD=decodeURIComponent(md[1]);h="despachos"}S.vista=vistas().some(v=>v.id===h)?h:"despachos";pintarNav();render();window.scrollTo(0,0)}
 window.addEventListener("hashchange",ir);
 const NOMC={log_despachos:"despachos",log_costos:"costos",log_tarifas:"tarifario",log_config:"configuración",log_historico:"histórico",log_novedades:"novedades",log_cierres:"cierres de planta"};
 function cargando(...cs){const e=cs.map(c=>DB.error(c)).find(Boolean);if(e&&!cs.every(c=>DB.listo(c)))return`<div class="panel empty">${esc(e.message)} <button class="btn sm" onclick="location.reload()">Reintentar</button> <button class="btn sm" onclick="borrarLocal()">Borrar datos de este equipo</button></div>`;if(cs.every(c=>DB.listo(c))){S.cargIni=0;return""}
@@ -765,7 +765,8 @@ window.addEventListener("error",e=>{try{if(e.message&&!/ResizeObserver|^Script e
 window.addEventListener("unhandledrejection",e=>{try{const m=e.reason&&(e.reason.message||e.reason);if(m&&!/timeout|abort/i.test(String(m)))toast("Error: "+m,8000)}catch(x){}});
 function render0(){setTimeout(()=>{if(S.sb&&S.edita)AV.pintar(S.sb,S.me.email,m=>toast(m,5000))},0);const v=$("#view");
  v.innerHTML=S.vista==="tarifario"?vTarifario():S.vista==="control"?vControl():S.vista==="ajustes"?vAjustes()+panelF2():S.vista==="novedades"?vNovedades():vDespachos();
- const fn={despachos:bindDes,tarifario:bindTar,control:bindCon,ajustes:()=>{bindAju();bindF2Aju()},novedades:bindNovs}[S.vista];fn&&fn();campana()}
+ const fn={despachos:bindDes,tarifario:bindTar,control:bindCon,ajustes:()=>{bindAju();bindF2Aju()},novedades:bindNovs}[S.vista];fn&&fn();campana();
+ if(S.abrirD&&DB.listo(COL.des)&&!dlg.open){const x=S.abrirD;S.abrirD=null;history.replaceState(null,"","#despachos");if(des().has(x))setTimeout(()=>dlgDespacho(x),60);else toast("No encontré ese despacho.")}}
 const chip=(t,c)=>`<span class="chip ${c||""}">${esc(t)}</span>`;
 const pasosHtml=d=>{const p=pasos(d);return`<span class="pasos">${PASOS.map(([k,t])=>`<i class="${p[k]?"si":k==="fa"&&d.fa==="reclamo"?"rec":""}" title="${t}${p[k]?": listo":k==="fa"&&d.fa==="reclamo"?": en reclamo":": pendiente"}">${t}</i>`).join("")}</span>`};
 
@@ -1246,6 +1247,9 @@ const refs=()=>{const l=cfg().get("referencias")?.lista;return Array.isArray(l)?
 const refDe=c=>{const k=String(c||"").toUpperCase();return refs().find(r=>r[0]===k||r[1]===k)};
 const cierres=()=>DB.listo(COL.cie)?DB.docs(COL.cie):new Map();
 const cartasCfg=()=>cfg().get("cartas")||{};
+/* Quién puede aceptar pedidos (log_config/planta.aceptan, correos; se llena desde la base). Si la lista está vacía, cualquiera de planta. */
+const aceptan=()=>{const l=cfg().get("planta")?.aceptan;return Array.isArray(l)?l.map(x=>String(x).toLowerCase()):[]};
+const puedeAceptar=()=>S.rol==="planta"&&(!aceptan().length||aceptan().includes(ME()));
 /* Pedido vigente y totales */
 const pedV=d=>{const v=d.ped?.v;return Array.isArray(v)&&v.length?v[v.length-1]:null};
 function totPed(items){const T={lb:0,cj:0,kgn:0,kgb:0,vol:0,cajas:{},grupos:{}};for(const i of items||[]){const lb=+i.lb||0,lbc=+i.lbc||10,cj=i.cj!=null?+i.cj:Math.round(lb/lbc),cb=cajaDe(lbc);
@@ -1264,7 +1268,7 @@ function leerPO(txt){const t=String(txt).replace(/\r/g,"");const po=(t.match(/Pu
 /* ---------- Sección: pedido (en la ficha del despacho) ---------- */
 function secPedido(id,d){const P=pedV(d),ci=cierres().get(id)||{},nv=d.ped?.v?.length||0,ac=ci.acep&&ci.acep.v===nv;
  const prev=nv>1?d.ped.v[nv-2]:null,D=prev?difPed(prev,P):[];const T=P?totPed(P.items):null;
- const puedeAcep=S.rol==="planta"&&P&&!ac;
+ const puedeAcep=puedeAceptar()&&P&&!ac;
  return`<div class="sec-h"><h4 class="sec">Pedido${d.ped?.po?` · PO ${esc(d.ped.po)}`:""}${nv?` <span class="chip">versión ${nv}</span>`:""}</h4><span class="row" style="gap:6px;margin:0">${S.edita&&!d.anulado?`<label class="btn sm"><input type="file" accept="application/pdf" id="f-popdf" hidden>Subir PO (PDF)</label><button class="btn sm" id="f-ped">${P?"Editar pedido":"Escribir pedido"}</button>`:""}${puedeAcep?`<button class="btn sm pri" id="f-acep">Aceptar versión ${nv}</button>`:""}</span></div>
  ${P?`${ac?`<p class="small">${chip("Aceptado por planta","ok")} ${esc(persona(ci.acep.e,ci.acep.n))} · ${esc(new Date(ci.acep.t).toLocaleString("es-CO",{dateStyle:"short",timeStyle:"short"}))}</p>`:`<p class="small">${chip(nv>1&&ci.acep?`Versión ${nv} sin aceptar (aceptó la ${ci.acep.v})`:"Planta no lo ha aceptado","warn")}</p>`}
   ${D.length?`<div class="al warn">Cambios frente a la versión ${nv-1}: ${D.map(([k,i,x])=>k==="nueva"?`+ ${esc(i.c)} ${fmtN(i.lb)} lb`:k==="sale"?`− ${esc(i.c)} (salió)`:`${esc(i.c)} ${fmtN(x.lb)} → ${fmtN(i.lb)} lb`).join(" · ")}</div>`:""}
@@ -1320,8 +1324,8 @@ async function subirPO(id,file){try{toast("Leyendo la PO…");const txt=await te
 function secCierre(id,d){const ci=cierres().get(id)||{},P=pedV(d),IC=itemsCierre(d,ci);const puede=(S.edita||S.rol==="planta")&&!d.anulado&&P;
  const T=IC?totPed(IC):null,TP=P?totPed(P.items):null;const dif=IC?P.items.map(i=>{const x=IC.find(y=>y.c===i.c),pc=Math.round(i.lb/(+i.lbc||10));return x&&x.cj!==pc?`${i.c}: ${fmtN(pc)} → ${fmtN(x.cj)} cajas`:!x?`${i.c}: no se despachó`:null}).filter(Boolean):[];
  return`<div class="sec-h"><h4 class="sec">Cierre de planta${ci.cerrado?" "+chip("Cerrado","ok"):""}</h4>${puede?`<button class="btn sm${ci.cerrado?"":" pri"}" id="f-cie">${ci.items?"Editar cierre":"Hacer el cierre"}</button>`:""}</div>
- ${IC?`<div class="o-info"><span>${fmtN(T.cj)} cajas</span><span>${fmtN(T.lb)} lb</span><span>${fmtN(T.kgn)} kg netos</span><span>${fmtN(T.kgb)} kg brutos calculados</span>${ci.kgb?`<span>Báscula ${fmtN(ci.kgb)} kg</span>`:""}${ci.sellos?`<span>Sellos ${esc(ci.sellos)}</span>`:""}${(ci.dl||[]).length?`<span>Datalogger: ${ci.dl.map(x=>`caja ${esc(x.caja)} #${esc(x.serie)}`).join(", ")}</span>`:""}</div>
-  ${dif.length?`<div class="al warn">Diferencias con el pedido: ${dif.map(esc).join(" · ")}</div>`:""}
+ ${IC?`<div class="o-info"><span>${fmtN(T.cj)} cajas</span><span>${fmtN(T.lb)} lb</span><span>${fmtN(T.kgn)} kg netos</span><span>${fmtN(T.kgb)} kg brutos calculados</span>${ci.kgb?`<span>Báscula ${fmtN(ci.kgb)} kg</span>`:""}${ci.conteo!=null?`<span>Contadas ${fmtN(ci.conteo)}${ci.conteo===T.cj?" ✓":""}</span>`:""}${ci.sellos?`<span>Sellos ${esc(ci.sellos)}</span>`:""}${(ci.dl||[]).length?`<span>Datalogger: ${ci.dl.map(x=>`caja ${esc(x.caja)} #${esc(x.serie)}`).join(", ")}</span>`:""}</div>
+  ${dif.length?`<div class="al warn">Diferencias con el pedido: ${dif.map(esc).join(" · ")}${ci.motivo?`<br>Motivo: ${esc(ci.motivo)}`:""}</div>`:""}
   ${ci.kgb&&Math.abs(ci.kgb-T.kgb)>TOL_KG?`<div class="al warn">La báscula (${fmtN(ci.kgb)} kg) y el peso calculado (${fmtN(T.kgb)} kg) se diferencian en ${fmtN(Math.abs(ci.kgb-T.kgb))} kg.</div>`:""}
   ${ci.t?`<p class="muted small">Por ${esc(persona(ci.e,ci.n))} · ${esc(new Date(ci.t).toLocaleString("es-CO",{dateStyle:"short",timeStyle:"short"}))}</p>`:""}`
  :`<p class="muted small">${P?"Cuando planta termine de empacar, registra aquí cajas, lote, vencimiento, sellos y datalogger.":"Primero debe estar el pedido."}</p>`}`}
@@ -1333,18 +1337,25 @@ function dlgCierre(id){const d=des().get(id),P=pedV(d),ci=cierres().get(id)||{};
  <div class="scroll"><table class="cmp-t"><thead><tr><th>Referencia</th><th class="num">Pedido</th><th class="num">Cajas que salen</th><th>Lote</th><th>Vence</th></tr></thead><tbody>
  ${base.map((i,k)=>`<tr><td><b class="mono">${esc(i.c)}</b><span class="sub">${esc(i.d)}</span></td><td class="num">${fmtN(Math.round((P.items[k].lb)/(i.lbc)))}</td><td class="num"><input class="inp" inputmode="numeric" data-ck="${k}" value="${esc(i.cj)}" style="width:80px"></td><td><input class="inp mono" data-lk="${k}" value="${esc(i.lote)}" style="width:110px"></td><td><input class="inp" type="date" data-vk="${k}" value="${esc(i.vence)}"></td></tr>`).join("")}</tbody></table></div>
  <div class="fgrid"><label class="f">Peso de báscula (kg brutos)<input class="inp" inputmode="decimal" id="ci-kg" value="${esc(ci.kgb??"")}"></label><label class="f">Sellos / precintos<input class="inp mono" id="ci-se" value="${esc(ci.sellos||"")}"></label>
+ <label class="f">Total de cajas contadas en el despacho<input class="inp" inputmode="numeric" id="ci-ct" value="${esc(ci.conteo??"")}"><span class="hint">Conteo físico: debe dar igual a la suma por referencia</span></label>
+ <label class="f wide">Motivo de las diferencias con el pedido<input class="inp" id="ci-mo" placeholder="Ej.: no alcanzó la talla 13/15; el cliente aceptó cambio" value="${esc(ci.motivo||"")}"></label>
  <label class="f wide">Datalogger (una línea por equipo: número de caja; serie)<textarea id="ci-dl" rows="2" placeholder="15; 261052201D">${esc((ci.dl||[]).map(x=>`${x.caja}; ${x.serie}`).join("\n"))}</textarea></label></div>
  <label class="chk"><input type="checkbox" id="ci-ok"${ci.cerrado?" checked":""}> Cierre terminado (todo empacado)</label><p class="small" id="ci-tot"></p></div>
  <div class="dlg-f"><button class="btn" id="ci-c">Cancelar</button><button class="btn pri" id="ci-g">Guardar</button></div>`;
  const leer=()=>base.map((i,k)=>({c:i.c,d:i.d,lbc:i.lbc,cj:numTxt(dd.querySelector(`[data-ck="${k}"]`).value)||0,lote:dd.querySelector(`[data-lk="${k}"]`).value.trim(),vence:dd.querySelector(`[data-vk="${k}"]`).value}));
- const tot=()=>{const L=leer(),T=totPed(L.map(x=>({...x,lb:x.cj*x.lbc})));base.forEach((i,k)=>{const e=dd.querySelector(`[data-ck="${k}"]`);const pc=Math.round(P.items[k].lb/i.lbc);e.style.background=L[k].cj!==pc?"var(--warn-bg)":""});$("#ci-tot").textContent=`${fmtN(T.cj)} cajas · ${fmtN(T.lb)} lb · ${fmtN(T.kgn)} kg netos · ${fmtN(T.kgb)} kg brutos calculados`};
+ const tot=()=>{const L=leer(),T=totPed(L.map(x=>({...x,lb:x.cj*x.lbc})));const ct=numTxt($("#ci-ct").value);const TPc=P.items.reduce((s,i)=>s+Math.round(i.lb/(+i.lbc||10)),0);base.forEach((i,k)=>{const e=dd.querySelector(`[data-ck="${k}"]`);const pc=Math.round(P.items[k].lb/i.lbc);e.style.background=L[k].cj!==pc?"var(--warn-bg)":""});$("#ci-tot").innerHTML=`Pedido: <b>${fmtN(TPc)}</b> cajas · Por referencia: <b>${fmtN(T.cj)}</b>${ct!=null?` · Contadas: <b${ct!==T.cj?' class="rojo"':""}>${fmtN(ct)}</b>`:""} · ${fmtN(T.lb)} lb · ${fmtN(T.kgb)} kg brutos calculados${T.cj!==TPc?` · <span class="rojo">${T.cj>TPc?"sobran":"faltan"} ${fmtN(Math.abs(T.cj-TPc))} frente al pedido</span>`:""}`};
  dd.querySelectorAll("input").forEach(i=>i.addEventListener("input",tot));tot();
  $("#ci-ap").onclick=()=>{const l=val("ci-lt"),v=$("#ci-vt").value;base.forEach((i,k)=>{if(l)dd.querySelector(`[data-lk="${k}"]`).value=l;if(v)dd.querySelector(`[data-vk="${k}"]`).value=v})};
  dd.classList.add("ancho2");dd.addEventListener("close",()=>dd.classList.remove("ancho2"),{once:true});
  $("#ci-c").onclick=()=>dd.close();
  $("#ci-g").onclick=ev=>guardando(ev.target,async()=>{const L=leer();const dl=val("ci-dl").split("\n").map(s=>s.split(/[;,]/).map(x=>x.trim())).filter(x=>x[0]||x[1]).map(([caja,serie])=>({caja:caja||"",serie:serie||""}));
-  const cerrado=$("#ci-ok").checked;if(cerrado&&L.some(x=>x.cj>0&&(!x.lote||!x.vence)))throw{message:"Para terminar el cierre, cada referencia que sale debe tener lote y vencimiento."};
-  const cur=cierres().get(id)||{};await DB.set(COL.cie,id,{...cur,items:L.map(({d,...x})=>x),kgb:numV("ci-kg"),sellos:val("ci-se"),dl,cerrado,t:ahora(),e:ME(),n:MINOM(),log:[...(cur.log||[]),{t:ahora(),e:ME(),n:MINOM(),a:cerrado?"terminó el cierre":"guardó el cierre"}].slice(-20)});
+  const cerrado=$("#ci-ok").checked,suma=L.reduce((s,x)=>s+x.cj,0),conteo=numV("ci-ct"),motivo=val("ci-mo");
+  const difs=base.filter((i,k)=>L[k].cj!==Math.round(P.items[k].lb/i.lbc));
+  if(cerrado){if(L.some(x=>x.cj>0&&(!x.lote||!x.vence)))throw{message:"Para terminar el cierre, cada referencia que sale debe tener lote y vencimiento."};
+   if(conteo==null)throw{message:"Escribe el total de cajas contadas en el despacho."};
+   if(conteo!==suma)throw{message:`El conteo físico (${fmtN(conteo)} cajas) no coincide con la suma por referencia (${fmtN(suma)}). Vuelve a contar o corrige las cantidades.`};
+   if(difs.length&&!motivo)throw{message:`Hay ${difs.length} referencia(s) con cajas distintas al pedido. Escribe el motivo de las diferencias.`}}
+  const cur=cierres().get(id)||{};await DB.set(COL.cie,id,{...cur,items:L.map(({d,...x})=>x),conteo,motivo,dif:difs.length,kgb:numV("ci-kg"),sellos:val("ci-se"),dl,cerrado,t:ahora(),e:ME(),n:MINOM(),log:[...(cur.log||[]),{t:ahora(),e:ME(),n:MINOM(),a:cerrado?"terminó el cierre":"guardó el cierre"}].slice(-20)});
   dd.close();toast(cerrado?"Cierre terminado.":"Cierre guardado.");dlgDespacho(id)});
  dd.showModal()}
 /* ---------- Documentos del despacho, con horas límite ---------- */
@@ -1369,11 +1380,12 @@ function alertasF2(id,d){const A=[];if(d.anulado)return A;const h=hoy(),f=d.fech
  if(P&&!d.pref?.g&&f<=addD(h,1)&&f>=h)A.push(["bad","Falta la prefactura/AUNAP (debe hacerse mínimo 24 horas antes)."]);
  if(d.pref?.g&&P){const T=totPed(P.items),IC=itemsCierre(d,ci),TC=IC?totPed(IC):null;const ex=GRUPOS.filter(([g])=>(T.grupos[g]||0)>(+d.pref.g[g]||0)||(TC?.grupos[g]||0)>(+d.pref.g[g]||0));if(ex.length)A.push(["bad",`El pedido o el cierre pasan la prefactura/AUNAP en ${ex.map(([,n])=>n.toLowerCase()).join(", ")}.`])}
  if(P&&!ci.cerrado&&f<=h&&!d.dex?.num)A.push(["warn","Falta el cierre de planta."]);
+ if(ci.cerrado&&ci.dif&&!d.fv)A.push(["warn",`Planta cerró con ${ci.dif} referencia(s) distintas al pedido${ci.motivo?` (${ci.motivo})`:""}: factura lo que salió, no lo pedido.`]);
  if(f>=addD(h,-1)&&f<=addD(h,1)){const L=docsDe({...d,_id:id}).filter(x=>x.tarde);if(L.length)A.push(["bad",`Documentos atrasados: ${L.map(x=>x.t.toLowerCase()).join(", ")}.`])}
  return A}
 function pendPlanta(){const L=[];if(S.rol!=="planta"||!DB.listo(COL.des))return L;const h=hoy();
  for(const[id,d]of des()){if(d.anulado||!d.fecha||d.fecha<addD(h,-3))continue;const P=pedV(d),ci=cierres().get(id)||{},nv=d.ped?.v?.length||0;if(!P)continue;
-  if(!(ci.acep&&ci.acep.v===nv))L.push([id,nv>1&&ci.acep?`El pedido cambió (versión ${nv}): acéptalo`:"Pedido nuevo por aceptar","warn"]);
+  if(!(ci.acep&&ci.acep.v===nv)){if(puedeAceptar())L.push([id,nv>1&&ci.acep?`El pedido cambió (versión ${nv}): acéptalo`:"Pedido nuevo por aceptar","warn"])}
   else if(!ci.cerrado&&d.fecha<=addD(h,1))L.push([id,d.fecha<h?"Cierre de planta atrasado":"Cierre de planta pendiente",d.fecha<h?"bad":"warn"])}
  return L.sort((a,b)=>String(des().get(a[0]).fecha).localeCompare(String(des().get(b[0]).fecha)))}
 /* ---------- Cartas y packing list (se imprimen o se guardan en PDF desde el navegador) ---------- */
