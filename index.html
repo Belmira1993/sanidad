@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
 <script src="ayuda.js?v=20261212a"></script>
-<style>@media (min-width:900px){.login-card.mod-card{width:min(1180px,100%)}.mod-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}.mod-list .mod-it{height:100%}}
+<style>@media (min-width:900px){.login-card.mod-card{width:min(1180px,100%)}.mod-card .mod-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}.mod-card .mod-list .mod-it{height:100%;margin:0}.mod-card .mod-list .mod-full{grid-column:1/-1}}
 .mod-pie{flex-wrap:wrap;row-gap:4px}#mreps.hay{color:var(--warn);font-weight:700}#modulos{overflow-y:auto}</style>
 <style>.av-ban{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#EEF5F7;border:1px solid #CFE3E8;border-radius:12px;padding:12px 14px;margin:0 0 14px}.av-ban>div{flex:1 1 240px;display:flex;flex-direction:column;gap:2px}.av-ban span{font-size:.85rem;color:#4A5A63}
 
@@ -1947,7 +1947,7 @@ function showModulos(){/* Si venía de un enlace (por ejemplo un pedido enviado 
  {const d=document.createElement("div");d.id="av-ban";box.append(d);AV.pintar(sb,S.me.email,m=>toast(m,5000));AV.iniciar(sb,S.me.email)}
  /* Recordatorio semanal de la copia de seguridad (solo Gerencia) */
  if(S.mods.tablero==="admin"){let u="";try{u=localStorage.getItem("belmira:copia")||""}catch(e){}const dd=u?Math.floor((Date.now()-Date.parse(u))/864e5):null;
-  if(dd===null||dd>=7)box.prepend(el("button",{type:"button",class:"mod-it",style:"border:2px solid var(--warn);background:var(--warn-bg)",onclick:()=>{S.tbTab="sistema";entrarModulo("tablero")}},
+  if(dd===null||dd>=7)box.prepend(el("button",{type:"button",class:"mod-it mod-full",style:"border:2px solid var(--warn);background:var(--warn-bg)",onclick:()=>{S.tbTab="sistema";entrarModulo("tablero")}},
    el("span",{class:"mod-ic"},"💾"),el("span",{class:"mod-tx"},el("b",{text:"Hacer la copia de seguridad"}),el("span",{text:dd===null?"Aún no hay copia en este equipo. Toca para descargarla.":`La última fue hace ${dd} días. Toca para descargar la de esta semana.`}))))}
  pintarPendC();vigilarCompras();
  if(window.BelAyuda){$("#mrep").onclick=()=>BelAyuda.reportar();const rb=$("#mreps");if(S.am?.rol==="admin"){rb.hidden=false;const cnt=()=>BelAyuda.contarNuevos().then(n=>{rb.textContent=n?`Reportes (${n})`:"Reportes";rb.classList.toggle("hay",n>0)});rb.onclick=()=>BelAyuda.verReportes(cnt);cnt()}}else $("#mrep").hidden=true;
