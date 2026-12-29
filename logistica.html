@@ -1346,10 +1346,11 @@ const CODV=/^[A-Z]{2}[A-Z0-9/]{4,}/;
 async function subirPedXls(id,file){try{const X=await cargarXLSX();const wb=X.read(await file.arrayBuffer());const items=[];
   for(const sn of wb.SheetNames){const R=X.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:""});let hi=-1,ic=-1,icj=-1,ilb=-1,ilbc=-1,idd=-1;
    for(let r=0;r<Math.min(R.length,30)&&hi<0;r++){const H=R[r].map(x=>String(x).toUpperCase().trim());const f=(re,no)=>H.findIndex((h,i)=>i!==no&&re.test(h));
-    ic=f(/REFER|C[OÓ]DIGO|^ITEM|PRODUCT CODE|^SKU/);icj=f(/CAJAS|BOXES|CASES|^CJ/);ilb=f(/LIBRAS|^LBS?\b|POUNDS/);ilbc=f(/TAMA[NÑ]O|LB.*CAJA|CAJA.*LB|LB\/CJ/);idd=f(/DESCRIP/,ic);if(ic>=0&&(icj>=0||ilb>=0))hi=r}
+    ic=f(/REFER|C[OÓ]DIGO|^ITEM|PRODUCT CODE|^SKU/);icj=f(/CAJAS|BOXES|CASES|^CJ|\bCS\b/);ilb=f(/LIBRAS|\bLBS\b|^LB$|POUNDS/);ilbc=f(/TAMA[NÑ]O|LB.*CAJA|CAJA.*LB|LB\/CJ/);idd=f(/DESCRIP/,ic);if(ic>=0&&(icj>=0||ilb>=0))hi=r}
+   if(hi>=0&&idd<0)idd=ic+1;
    if(hi<0)continue;
    for(const x of R.slice(hi+1)){const c=String(x[ic]).trim().toUpperCase();if(!CODV.test(c))continue;const r=refDe(c);
-    const lbc=(ilbc>=0?+String(x[ilbc]).replace(/[^\d.]/g,""):0)||parseFloat(r?.[3])||10;const cj=icj>=0?numTxt(String(x[icj])):null,lb=ilb>=0?numTxt(String(x[ilb])):null;
+    const cj=icj>=0?numTxt(String(x[icj])):null,lb=ilb>=0?numTxt(String(x[ilb])):null;const lbc=(cj>0&&lb>0?Math.round(lb/cj*100)/100:0)||(ilbc>=0?+String(x[ilbc]).replace(/[^\d.]/g,""):0)||parseFloat(r?.[3])||10;
     const L=lb>0?lb:cj>0?cj*lbc:0;if(!L)continue;const ex=items.find(i=>i.c===c&&i.lbc===lbc);if(ex)ex.lb+=L;else items.push({c,d:(idd>=0?String(x[idd]).trim():"")||r?.[2]||"",lb:L,lbc})}
    if(items.length)break}
   if(!items.length)throw{message:"No encontré referencias con cajas o libras. El Excel debe tener una columna de código y otra de cajas o libras."};
