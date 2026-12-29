@@ -445,11 +445,11 @@ dialog.dlg.doc{width:min(900px,98vw);height:92vh}dialog.dlg.doc .doc-f{width:100
 .sem-it{display:flex;flex-direction:column;gap:6px;text-align:left;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer;font:inherit;color:inherit}
 .sem-it:hover{border-color:var(--brand)}
 .flujo{display:flex;gap:3px;margin-top:2px}.flujo i{flex:1;height:6px;border-radius:3px;background:var(--line)}.flujo i.ok{background:var(--ok)}.flujo i.cur{background:var(--brand)}
-</style>
 /* 29 dic: ventanas y casillas más grandes en PC para no tener que desplazarse */
-@media (min-width:760px){dialog.dlg#dlg,dialog.dlg#dlg2{width:min(1240px,97vw);max-width:97vw;max-height:95vh}
+@media (min-width:760px){dialog.dlg#dlg,dialog.dlg#dlg2:has(table,.fgrid,textarea){width:min(1240px,97vw);max-width:97vw;max-height:95vh}dialog.dlg#dlg2:has(table,.fgrid,textarea){height:auto}
  .cmp-t .inp{min-height:40px;font-size:1rem}.cmp-t input.inp[inputmode]{width:auto!important;min-width:110px}.cmp-t input.inp.mono{min-width:190px!important}
  .cmp-t td,.cmp-t th{padding:7px 8px}.tabs-d button{font-size:.95rem;padding:9px 14px}}
+</style>
 
 <script>try{const t=JSON.parse(localStorage.getItem("sanidad:tema"));if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
