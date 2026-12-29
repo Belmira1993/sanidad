@@ -1303,8 +1303,8 @@ function secPref(id,d){const pr=d.pref||{},P=pedV(d),T=P?totPed(P.items):null,ci
 function dlgPref(id){const d=des().get(id),pr=d.pref||{},P=pedV(d),T=P?totPed(P.items):{grupos:{}},PG=precios().grupos||{};const sigN=+(cfg().get("consecutivos")?.pref)||930;
  const gs=GRUPOS.filter(([g])=>T.grupos[g]||pr.g?.[g]);const lista=gs.length?gs:GRUPOS.slice(0,3);
  const dd=$("#dlg2");dd.innerHTML=`<div class="dlg-h"><h3>Prefactura para la AUNAP · ${esc(nomDes(id,d))}</h3></div><div class="dlg-b">
- <p class="small">${pr.num?`Prefactura <b>${esc(pr.num)}</b>.`:`Al guardar se le asigna el número <b>${sigN}</b>.`} Las libras las decide Logística; la app solo muestra lo que lleva el pedido como referencia.</p>
- <div class="scroll"><table class="cmp-t"><thead><tr><th>Grupo</th><th class="num">Lleva el pedido</th><th class="num">Libras en la prefactura</th><th class="num">Precio por unidad (US$)</th></tr></thead><tbody>
+ <p class="small">${pr.num?`Prefactura <b>${esc(pr.num)}</b>.`:`Al guardar se le asigna el número <b>${sigN}</b>.`} Se hace con el pedido estimado, antes del pedido final. Las libras las decide Logística; la app solo muestra lo que lleva el pedido hasta ahora como referencia.</p>
+ <div class="scroll"><table class="cmp-t"><thead><tr><th>Grupo</th><th class="num">Pedido hasta ahora</th><th class="num">Libras en la prefactura</th><th class="num">Precio por unidad (US$)</th></tr></thead><tbody>
  ${lista.map(([g,n])=>`<tr><td>${GPREF[g][0]} · ${n}</td><td class="num muted">${T.grupos[g]?fmtN(T.grupos[g])+" lb":"—"}</td><td class="num"><input class="inp" inputmode="decimal" data-pg="${g}" value="${esc(pr.g?.[g]??"")}" style="width:100px"></td><td class="num"><input class="inp" inputmode="decimal" data-pp="${g}" value="${esc(pr.p?.[g]??PG[g]??"")}" style="width:90px"></td></tr>`).join("")}</tbody></table></div>
  ${gs.length<GRUPOS.length?`<details><summary class="small">Otros grupos</summary><div class="fgrid">${GRUPOS.filter(x=>!lista.includes(x)).map(([g,n])=>`<label class="f">${n} (lb)<input class="inp" inputmode="decimal" data-pg="${g}" value="${esc(pr.g?.[g]??"")}"></label><label class="f">Precio ${n.toLowerCase()}<input class="inp" inputmode="decimal" data-pp="${g}" value="${esc(pr.p?.[g]??PG[g]??"")}"></label>`).join("")}</div></details>`:""}
  <p class="muted small">QY = libras ÷ 10, como en la prefactura que usan hoy.</p></div>
@@ -1499,14 +1499,14 @@ const precios=()=>cfg().get("precios")||{};
 const precioDe=c=>{const m=precios().m||{},r=refDe(c);return m[c]?.[0]??(r?(m[r[0]]?.[0]??m[r[1]]?.[0]):null)??null};
 const idDe=d=>{for(const[k,v]of des())if(v===d)return k;return null};
 const legado=d=>!d.ped&&String(d.fecha||"")<FECHA_F2;
-const FLUJO=[["res","Reserva"],["guia","Guía"],["ped","Pedido"],["acep","Aceptado"],["aunap","AUNAP"],["cie","Cierre"],["prof","Proforma"],["cartas","Cartas"],["desp","Despachado"],["seg","DEX y factura"]];
+const FLUJO=[["res","Reserva"],["guia","Guía"],["ped","Pedido inicial"],["aunap","AUNAP"],["acep","Pedido final aceptado"],["cie","Cierre"],["prof","Proforma"],["cartas","Cartas"],["desp","Despachado"],["seg","DEX y factura"]];
 function pasosF(id,d){const ci=cierres().get(id)||{},nv=d.ped?.v?.length||0;const dia=docsDe({...d,_id:id}).filter(x=>x.cu==="dia");
  const o={res:true,guia:guiaOk(d.guia),ped:nv>0,acep:!!(ci.acep&&ci.acep.v===nv&&nv),aunap:!!d.pref?.g,cie:!!ci.cerrado,prof:!!d.docs?.prof,cartas:!!d.docs?.cartas,seg:!!d.dex?.num&&(d.fa==="aceptada"||d.fa==="nota")};
  o.desp=o.cie&&dia.every(x=>x.ok);return o}
-const ETQ={guia:["Falta guía","bad"],ped:["Falta pedido","warn"],acep:["Pedido por aceptar","warn"],aunap:["Falta AUNAP","bad"],cie:["Falta cierre de planta","warn"],prof:["Falta proforma","warn"],cartas:["Faltan cartas","warn"],desp:["Faltan documentos del día","warn"]};
+const ETQ={guia:["Falta guía","bad"],ped:["Falta pedido","warn"],acep:["Pedido por aceptar","warn"],aunap:["Falta AUNAP","warn"],cie:["Falta cierre de planta","warn"],prof:["Falta proforma","warn"],cartas:["Faltan cartas","warn"],desp:["Faltan documentos del día","warn"]};
 function estado(d){if(d.anulado)return["Anulado",""];if(legado(d))return estadoViejo(d);const id=idDe(d);if(!id)return estadoViejo(d);const p=pasosF(id,d),f=d.fecha||hoy(),h=hoy();
  if(!p.guia)return f<=addD(h,2)?ETQ.guia:["Reserva","info"];
- for(const k of["ped","acep","aunap","cie","prof","cartas","desp"])if(!p[k])return ETQ[k];
+ for(const k of["ped","aunap","acep","cie","prof","cartas","desp"])if(!p[k])return k==="aunap"&&f<=addD(h,1)?["Falta AUNAP","bad"]:ETQ[k];
  if(d.fa==="reclamo")return["En reclamo","bad"];if(!p.seg)return[!d.dex?.num&&!d.fa?"Despachado · falta DEX y factura":!d.dex?.num?"Despachado · falta DEX":"Despachado · falta factura de agencia","info"];return["Cerrado","ok"]}
 function barraF(id,d){if(legado(d))return pasosHtml(d);const p=pasosF(id,d);let act=false;
  return`<span class="flujo">${FLUJO.map(([k,t])=>{const ok=p[k];const cur=!ok&&!act;if(cur)act=true;return`<i class="${ok?"ok":cur?"cur":""}" title="${esc(t)}${ok?" ✓":""}"></i>`}).join("")}</span>`}
@@ -1515,12 +1515,12 @@ function semanaHTML(){if(!DB.listo(COL.des))return"";const h=hoy(),L=[...des()].
   .sort((a,b)=>String(a[1].fecha).localeCompare(String(b[1].fecha)));if(!L.length)return"";
  return`<div class="panel"><h3 style="margin:0 0 8px">Esta semana</h3><div class="semana">${L.map(([id,d])=>{const e=estado(d);return`<button class="sem-it" data-d="${id}"><span class="row" style="margin:0;gap:8px"><b>${DIASm[diaSem(d.fecha)]} ${fecha(d.fecha).slice(0,5)}</b><b>${esc(ruta(d))}</b><span class="spacer"></span>${chip(e[0],e[1])}</span>
   <span class="small">${esc(d.guia||"Sin guía")} · ${esc(agNom(d.agencia))} · ${esc(d.aerolinea||"")}${d.ped?.po?` · PO ${esc(d.ped.po)}`:""}</span>${barraF(id,d)}</button>`}).join("")}</div>
-  <p class="muted small" style="margin:6px 0 0">Pasos: ${FLUJO.map(x=>x[1]).join(" → ")}. Verde: hecho; azul: lo que sigue.</p></div>`}
+  <p class="muted small" style="margin:6px 0 0">Pasos: ${FLUJO.map(x=>x[1]).join(" → ")}. La AUNAP se hace con el pedido estimado, antes del pedido final. Verde: hecho; azul: lo que sigue.</p></div>`}
 /* ---------- Ficha por pestañas ---------- */
 const TABS=[["t1","Reserva y guía"],["t2","Pedido"],["t3","AUNAP"],["t4","Cierre de planta"],["t5","Proforma y factura"],["t6","Despacho y cartas"],["t7","Seguimiento"]];
 function tabInicial(id,d){if(legado(d))return"t7";const p=pasosF(id,d);
  if(S.rol==="planta")return p.ped&&!p.acep?"t2":p.ped&&!p.cie?"t4":"t6";if(S.rol==="contabilidad")return"t5";
- if(!p.guia)return"t1";if(!p.ped||!p.acep)return"t2";if(!p.aunap)return"t3";if(!p.cie)return"t4";if(!p.prof)return"t5";if(!p.desp)return"t6";return"t7"}
+ if(!p.guia)return"t1";if(!p.ped)return"t2";if(!p.aunap)return"t3";if(!p.acep)return"t2";if(!p.cie)return"t4";if(!p.prof)return"t5";if(!p.desp)return"t6";return"t7"}
 function tabsF(id,d,P){const st=(S.tabD||(S.tabD={}))[id]||tabInicial(id,d);const p=legado(d)?null:pasosF(id,d);
  const ok={t1:p?.guia,t2:p?.acep,t3:p?.aunap,t4:p?.cie,t5:p?.prof,t6:p?.desp,t7:p?.seg};
  const vis=TABS.filter(([k])=>!(S.rol==="planta"&&(k==="t3"||k==="t5")));
