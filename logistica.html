@@ -1385,7 +1385,7 @@ function dlgCierre(id){const d=des().get(id),P=pedV(d),ci=cierres().get(id)||{};
  dd.showModal()}
 /* ---------- Documentos del despacho, con horas límite ---------- */
 function docsDe(d){const dxb=d.destino==="DXB";const ci=cierres().get(d._id)||{};const nv=d.ped?.v?.length||0;
- const L=[["aunap","Prefactura y AUNAP","antes"],["ped","Pedido aceptado por planta","auto",!!(ci.acep&&ci.acep.v===nv&&nv)],["cie","Cierre de planta","auto",!!ci.cerrado],["prof","Proforma lista para Contabilidad","auto",!!d.docs?.prof],["cartas","Cartas firmadas y selladas","dia"],["fv","Factura de venta","dia",!!d.fv],["opd","OPD","dia"],["envio","Documentos enviados a la agencia","dia"]];
+ const L=[["aunap","Prefactura y AUNAP","antes"],["ped","Pedido aceptado por planta","auto",!!(ci.acep&&ci.acep.v===nv&&nv)],["cie","Cierre de planta","auto",!!ci.cerrado],["prof","Proforma lista para Contabilidad","auto",!!d.docs?.prof],["cartas","Cartas firmadas y selladas","dia"],["fv","Factura de venta","dia",!!(d.fv||facts().get(d._id)?.num)],["opd","OPD","dia"],["envio","Documentos enviados a la agencia","dia"]];
  if(dxb)L.push(["invima","Carta de admisibilidad INVIMA","dia"],["pl","Packing list","dia"],["cis","CIS (lo tramita la agencia)","dia"],["fbt","Factura de Belmira Trout (la envían de allá)","dia"]);
  L.push(["dex","DEX","seg",!!d.dex?.num],["fa","Factura de la agencia revisada","seg",d.fa==="aceptada"||d.fa==="nota"]);
  return L.map(([k,t,cu,auto])=>{const m=d.docs?.[k];const ok=auto!==undefined?auto:!!m;const lim=cu==="antes"?addD(d.fecha,-1)+" 23:59":cu==="dia"?d.fecha+" 12:00":null;
@@ -1406,6 +1406,7 @@ function alertasF2(id,d){const A=[];if(d.anulado)return A;const h=hoy(),f=d.fech
  if(d.pref?.g&&P){const T=totPed(P.items),IC=itemsCierre(d,ci),TC=IC?totPed(IC):null;const ex=GRUPOS.filter(([g])=>(T.grupos[g]||0)>(+d.pref.g[g]||0)||(TC?.grupos[g]||0)>(+d.pref.g[g]||0));if(ex.length)A.push(["bad",`El pedido o el cierre pasan la prefactura/AUNAP en ${ex.map(([,n])=>n.toLowerCase()).join(", ")}.`])}
  if(P&&!ci.cerrado&&f<=h&&!d.dex?.num)A.push(["warn","Falta el cierre de planta."]);
  if(ci.cerrado&&ci.dif&&!d.fv)A.push(["warn",`Planta cerró con ${ci.dif} referencia(s) distintas al pedido${ci.motivo?` (${ci.motivo})`:""}: factura lo que salió, no lo pedido.`]);
+ {const fa=S.costos?facts().get(id):null;if(fa?.num&&!d.docs?.envio)A.push(["warn",`Contabilidad registró la factura ${fa.num}: reenvíala a la agencia y marca «Documentos enviados a la agencia».`])}
  if(f>=addD(h,-1)&&f<=addD(h,1)){const L=docsDe({...d,_id:id}).filter(x=>x.tarde);if(L.length)A.push(["bad",`Documentos atrasados: ${L.map(x=>x.t.toLowerCase()).join(", ")}.`])}
  return A}
 function pendPlanta(){const L=[];if(S.rol!=="planta"||!DB.listo(COL.des))return L;const h=hoy();
@@ -1554,7 +1555,7 @@ function secProf(id,d){if(!S.costos)return"";const c=cos().get(id)||{},pr=c.prof
  <div class="o-info"><span>Factura total ${usd(k.cpt)}</span><span>Producto ${k.prod!=null?usd(k.prod):"—"}</span><span>Flete aéreo ${k.aereo!=null?usd(k.aereo):"—"}</span><span>Flete terrestre ${k.terr!=null?usd(k.terr):"—"}</span></div>
  ${k.sinPrecio?`<div class="al warn">${k.sinPrecio} referencia(s) sin precio. Edita los precios antes de enviarla.</div>`:""}${k.fl==null?`<div class="al warn">Falta calcular el flete en «Datos para facturar» (tarifa, peso o transporte).</div>`:""}
  <h4 class="sec">Factura definitiva</h4>${fa.num?`<div class="o-info"><span>FV <b class="mono">${esc(fa.num)}</b></span><span>${usd(fa.valor)}</span><span>${fecha(fa.fecha)}</span><span class="muted">${esc(persona(fa.e,fa.n))}</span></div>${fa.valor&&Math.abs(fa.valor-k.cpt)>1?`<div class="al warn">El valor de la factura (${usd(fa.valor)}) no coincide con la proforma (${usd(k.cpt)}).</div>`:""}`:`<p class="muted small">${pr.lista?"Contabilidad la registra cuando la emita.":"Primero la proforma debe quedar lista."}</p>`}
- ${(S.rol==="contabilidad"||S.edita)&&pr.lista?`<button class="btn sm" id="pf-fv">${fa.num?"Editar factura definitiva":"Registrar factura definitiva"}</button>`:""}`}
+ ${(S.rol==="contabilidad"||S.edita)&&pr.lista?`<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" id="pf-fv">${fa.num?"Editar factura definitiva":"Registrar factura definitiva"}</button>${fa.num&&S.rol==="contabilidad"?`<button class="btn sm" id="pf-fvm">Abrir correo para Logística</button>`:""}</div>`:""}`}
 function dlgProf(id){const d=des().get(id);let items=itemsProf(id,d).map(i=>({...i}));const dd=$("#dlg2");
  const pinta=()=>{const k=calcProf(id,d,items);dd.innerHTML=`<div class="dlg-h"><h3>Precios de la proforma · ${esc(nomDes(id,d))}</h3></div><div class="dlg-b">
   <p class="muted small">Precio CPT por libra (incluye flete). El último precio que guardes queda como precio de la referencia para las próximas PO.</p>
@@ -1584,11 +1585,15 @@ function pdfProf(id){const d=des().get(id),{items,k}=filasProf(id,d);const E=car
 function dlgFvDef(id){const fa=facts().get(id)||{},d=des().get(id),k=calcProf(id,d,itemsProf(id,d));const dd=$("#dlg2");
  dd.innerHTML=`<div class="dlg-h"><h3>Factura definitiva · ${esc(nomDes(id,d))}</h3></div><div class="dlg-b"><div class="fgrid">
  <label class="f">Número de factura (FV)<input class="inp mono" id="fd-n" placeholder="FV10310" value="${esc(fa.num||"")}"></label><label class="f">Valor total (US$)<input class="inp" inputmode="decimal" id="fd-v" value="${esc(fa.valor??k.cpt??"")}"></label><label class="f">Fecha<input class="inp" type="date" id="fd-f" value="${esc(fa.fecha||hoy())}"></label></div>
- <p class="muted small">La proforma suma ${usd(k.cpt)}. El PDF de la factura no se guarda en la app; envíalo por correo como siempre.</p></div>
+ <p class="muted small">La proforma suma ${usd(k.cpt)}. El PDF de la factura no se guarda en la app. Al guardar se abre un correo para Logística: adjunta el PDF y envíalo.</p></div>
  <div class="dlg-f"><button class="btn" id="fd-c">Cancelar</button><button class="btn pri" id="fd-ok">Guardar</button></div>`;
  $("#fd-c").onclick=()=>dd.close();
  $("#fd-ok").onclick=ev=>guardando(ev.target,async()=>{const num=val("fd-n").toUpperCase().replace(/\s/g,"");if(!num)throw{message:"Escribe el número de la factura."};
-  await DB.set(COL.fac,id,{...fa,num,valor:numV("fd-v"),fecha:val("fd-f"),t:ahora(),e:ME(),n:MINOM()});dd.close();toast("Factura definitiva registrada.");dlgDespacho(id)});dd.showModal()}
+  await DB.set(COL.fac,id,{...fa,num,valor:numV("fd-v"),fecha:val("fd-f"),t:ahora(),e:ME(),n:MINOM()});dd.close();toast("Factura definitiva registrada. Adjunta el PDF en el correo.",5000);dlgDespacho(id);if(S.rol==="contabilidad"&&num!==fa.num)correoFv(id)});dd.showModal()}
+/* Correo de Contabilidad a Logística con la factura definitiva (los destinatarios están en la base: log_config/factura.para_fv) */
+function correoFv(id){const d=des().get(id)||{},fa=facts().get(id)||{},para=(cfg().get("factura")?.para_fv||[]).join(",");
+ const asunto=`Factura ${fa.num||""} · ${d.guia?"guía "+d.guia+" · ":""}despacho ${fecha(d.fecha)} ${ruta(d)}`;
+ location.href=`mailto:${encodeURIComponent(para).replace(/%2C/g,",").replace(/%40/g,"@")}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(`Buen día,\n\nAdjunto la factura definitiva ${fa.num||""} por ${usd(fa.valor)} del despacho del ${fecha(d.fecha)} (${ruta(d)}${d.guia?", guía "+d.guia:""}) para enviarla a la agencia.\n\nGracias.`)}`}
 function pendConta(){const L=[];if(S.rol!=="contabilidad"||!DB.listo(COL.des))return L;for(const[id,d]of des()){if(d.anulado||!d.docs?.prof)continue;if(!facts().get(id)?.num)L.push([id,"Proforma lista: falta registrar la factura definitiva","warn"])}return L}
 /* ---------- Prefactura para la AUNAP, con consecutivo ---------- */
 const GPREF={FF:["TFW","Trucha Filete"],FC:["TFC","Trucha Filete Congelada"],EF:["TE","Trucha Entera"],EC:["TEC","Trucha Entera Congelada"],AF:["TAF","Trucha Ahumada"],AC:["TAC","Trucha Ahumada Congelada"]};
@@ -1610,7 +1615,7 @@ function correoPref(id){const d=des().get(id),pr=d.pref||{};const t=GRUPOS.filte
 /* Página para imprimir o guardar en PDF */
 function abrirImpresion(titulo,html){const w=window.open("","_blank");if(!w){toast("El navegador bloqueó la ventana. Permite ventanas emergentes para esta página.",6000);return}
  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>body{font:11pt/1.4 Arial,sans-serif;color:#000;margin:0}.pg{padding:16mm 14mm}.pl,.pl-h{width:100%;border-collapse:collapse;font-size:10pt}.pl td,.pl th,.pl-h td{border:1px solid #444;padding:4px 6px}.pl td{text-align:right}.pl th{background:#eef2f7}@media screen{body{background:#eee}.pg{background:#fff;max-width:200mm;margin:12px auto;box-shadow:0 2px 8px rgba(0,0,0,.15)}}@page{size:letter;margin:0}</style></head><body><div class="pg">${html}</div><script>setTimeout(()=>print(),400)<\/script></body></html>`);w.document.close()}
-function bindF3(id){if($("#pf-ed"))$("#pf-ed").onclick=()=>dlgProf(id);if($("#pf-xls"))$("#pf-xls").onclick=()=>xlsProf(id).catch(e=>toast(e.message||"No se pudo crear el Excel."));if($("#pf-pdf"))$("#pf-pdf").onclick=()=>pdfProf(id);if($("#pf-fv"))$("#pf-fv").onclick=()=>dlgFvDef(id);
+function bindF3(id){if($("#pf-ed"))$("#pf-ed").onclick=()=>dlgProf(id);if($("#pf-xls"))$("#pf-xls").onclick=()=>xlsProf(id).catch(e=>toast(e.message||"No se pudo crear el Excel."));if($("#pf-pdf"))$("#pf-pdf").onclick=()=>pdfProf(id);if($("#pf-fv"))$("#pf-fv").onclick=()=>dlgFvDef(id);if($("#pf-fvm"))$("#pf-fvm").onclick=()=>correoFv(id);
  if($("#pf-ok2"))$("#pf-ok2").onclick=ev=>guardando(ev.target,async()=>{const d=des().get(id),items=itemsProf(id,d),k=calcProf(id,d,items);if(k.sinPrecio)throw{message:`Faltan precios en ${k.sinPrecio} referencia(s).`};if(k.fl==null)throw{message:"Falta calcular el flete en «Datos para facturar»."};if(!cierres().get(id)?.cerrado&&!(await confirmar("Proforma sin cierre","El cierre de planta no está terminado: la proforma se hizo con el pedido. ¿Enviarla igual?","Enviar")))return;
   await guardarProf(id,items,true);toast("Proforma lista. Contabilidad ya la puede ver.",5000);dlgDespacho(id)});
  if($("#pr-pdf"))$("#pr-pdf").onclick=()=>pdfPref(id);if($("#pr-xls"))$("#pr-xls").onclick=()=>xlsPref(id).catch(e=>toast(e.message||"No se pudo crear el Excel."));if($("#pr-mail"))$("#pr-mail").onclick=()=>correoPref(id)}
