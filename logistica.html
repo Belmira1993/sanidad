@@ -1249,7 +1249,8 @@ const cierres=()=>DB.listo(COL.cie)?DB.docs(COL.cie):new Map();
 const cartasCfg=()=>cfg().get("cartas")||{};
 /* Quién puede aceptar pedidos (log_config/planta.aceptan, correos; se llena desde la base). Si la lista está vacía, cualquiera de planta. */
 const aceptan=()=>{const l=cfg().get("planta")?.aceptan;return Array.isArray(l)?l.map(x=>String(x).toLowerCase()):[]};
-const puedeAceptar=()=>S.rol==="planta"&&(!aceptan().length||aceptan().includes(ME()));
+/* Gerencia (admin) también puede aceptar, si lo necesita (29 dic 2026) */
+const puedeAceptar=()=>S.rol==="admin"||(S.rol==="planta"&&(!aceptan().length||aceptan().includes(ME())));
 /* Pedido vigente y totales */
 const pedV=d=>{const v=d.ped?.v;return Array.isArray(v)&&v.length?v[v.length-1]:null};
 function totPed(items){const T={lb:0,cj:0,kgn:0,kgb:0,vol:0,cajas:{},grupos:{}};for(const i of items||[]){const lb=+i.lb||0,lbc=+i.lbc||10,cj=i.cj!=null?+i.cj:Math.round(lb/lbc),cb=cajaDe(lbc);
