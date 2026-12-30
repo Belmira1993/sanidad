@@ -694,7 +694,7 @@ function estadoViejo(d){if(d.anulado)return["Anulado",""];const p=pasos(d),f=d.f
 const abierto=d=>!d.anulado&&!String(estado(d)[0]).startsWith("Cerrado");
 /* Cruces y alertas de un despacho */
 function alertas(id,d,c){const A=[];if(d.anulado)return A;const f=d.fecha||hoy(),h=hoy(),p=pasos(d);
-  if(S.edita&&!d.correo&&f>=h)A.push(["warn","Falta preparar el correo de reserva a la agencia."]);
+  if(S.edita&&!d.correo&&!d.guia&&f>=h)A.push(["warn","Falta preparar el correo de reserva a la agencia."]);
  if(!p.guia&&f<=addD(h,2))A.push(["bad",f<h?"El despacho ya pasó y no tiene guía.":`El despacho es ${f===h?"hoy":"en "+dias(h,f)+" día(s)"} y aún no tiene guía.`]);
  if(d.guia&&!guiaOk(d.guia))A.push(["bad",`La guía «${d.guia}» no tiene el formato 000-00000000.`]);
  if(p.guia&&d.aerolinea&&aerolDe(d.guia)&&aerolDe(d.guia)!==String(d.aerolinea).toUpperCase())A.push(["warn",`La guía ${d.guia} es de ${aerolDe(d.guia)}, pero la reserva dice ${d.aerolinea}.`]);
@@ -874,7 +874,7 @@ function dlgDespacho(id){const d=des().get(id);if(!d){toast("No encontré ese de
  const secFV=ed?`<h4 class="sec">Factura de venta</h4><div class="fgrid"><label class="f">Factura de venta (FV)<input class="inp mono" id="f-fv" placeholder="FV10310" value="${esc(d.fv||facts().get(id)?.num||"")}"></label>${S.costos?`<label class="f">Valor de la factura (USD)<input class="inp" inputmode="decimal" id="f-fvv" value="${esc(c.fv_valor??facts().get(id)?.valor??"")}"></label>`:""}</div>`:"";
  const xf=S.costos?datosFactura(d,c):null;
  if(xf?.esperaTRM)trmDe(d.fecha).then(x=>{if(dlg.open&&dlg._id===id){if(x)dlgDespacho(id);else{const e=$("#f-fac-falta");if(e)e.textContent="No se pudo consultar la TRM del día. Escríbela a mano."}}});
- const secF=S.costos?`<div class="sec-h"><h4 class="sec">Datos para facturar</h4>${xf&&!xf.falta?`<button class="btn sm pri" id="f-copfac">Copiar para Contabilidad</button>`:""}</div>${SINFL(d)?`<div class="al info">Destino ${esc(LUG[d.destino]||d.destino)}: la factura no discrimina fletes. Este cálculo queda solo como referencia del costo.</div>`:""}
+ const secF=S.costos?`<div class="sec-h"><h4 class="sec">Datos para facturar</h4>${xf&&!xf.falta&&S.edita?`<button class="btn sm pri" id="f-copfac">Copiar para Contabilidad</button>`:""}</div>${SINFL(d)?`<div class="al info">Destino ${esc(LUG[d.destino]||d.destino)}: la factura no discrimina fletes. Este cálculo queda solo como referencia del costo.</div>`:""}
   ${xf.falta?`<p class="muted small" id="f-fac-falta">${esc(xf.falta)}</p>${xf.esperaTRM&&S.edita?trmManual(c):""}`:`<div class="scroll"><table class="cmp-t"><thead><tr><th>Concepto</th><th class="num">Total US$</th><th class="num">Por libra</th></tr></thead><tbody>
    <tr><td>Flete aéreo<span class="sub">Lo que cobrará ${esc(agNom(d.agencia))}: ${fmtN(xf.kg)} kg × (${fmtN(xf.t.xkg,2)} + FS ${fmtN(xf.t.fs,2)}) + cobros fijos</span></td><td class="num">${fmtN(xf.aereo,2)}</td><td class="num">${fmtN(xf.porLb(xf.aereo),3)}</td></tr>
    <tr><td>Flete terrestre<span class="sub">${xf.real?`${esc(empNom(d.transp.emp))}: ${cop(xf.real.cop)} ÷ TRM ${fmtN(xf.real.trm,2)} (${esc(xf.real.fuente)})`:xf.minimo?`Estimado: mínimo de ${fmtN(xf.f.tlb,2)} por libra (elige el transportista para usar el costo real)`:`Estimado: diferencia hasta ${fmtN(xf.f.flb,2)} por libra (elige el transportista para usar el costo real)`}</span></td><td class="num">${fmtN(xf.terr,2)}</td><td class="num">${fmtN(xf.porLb(xf.terr),3)}</td></tr></tbody>
@@ -1572,7 +1572,7 @@ function estado(d){if(d.anulado)return["Anulado",""];if(legado(d))return estadoV
 function cierreNov(id){const L=novDe(id);if(L.some(([,n])=>n.est!=="cerrada"))return["Novedad abierta","bad"];
  if(L.some(([nid,n])=>{const v=S.costos?vNov(id,nid):null;const r=v?.recl?v.er:n.res;return r==="rechazado"||r==="parcial"}))return["Cerrado · reclamo no recuperado","warn"];return["Cerrado","ok"]}
 function barraF(id,d){if(legado(d))return pasosHtml(d);const p=pasosF(id,d);let act=false;
- return`<span class="flujo">${FLUJO.map(([k,t])=>{const ok=p[k];const cur=!ok&&!act;if(cur)act=true;return`<i class="${ok?"ok":cur?"cur":""}" title="${esc(t)}${ok?" ✓":""}"></i>`}).join("")}</span>`}
+ return`<span class="flujo">${FLUJO.filter(([k])=>!(k==="aunap"&&SINAUNAP(d))).map(([k,t])=>{const ok=p[k];const cur=!ok&&!act;if(cur)act=true;return`<i class="${ok?"ok":cur?"cur":""}" title="${esc(t)}${ok?" ✓":""}"></i>`}).join("")}</span>`}
 /* ---------- Pantalla de la semana ---------- */
 function semanaHTML(){if(!DB.listo(COL.des))return"";const h=hoy(),L=[...des()].filter(([id,d])=>!d.anulado&&!legado(d)&&(d.fecha>=addD(h,-3)&&d.fecha<=addD(h,10)||(abierto(d)&&!pasosF(id,d).desp&&d.fecha<h)))
   .sort((a,b)=>String(a[1].fecha).localeCompare(String(b[1].fecha)));if(!L.length)return"";
