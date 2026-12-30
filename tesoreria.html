@@ -33,9 +33,36 @@ details.pv{border-top:1px solid var(--line)}details.pv>summary{display:flex;flex
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);width:min(94vw,680px);max-height:88vh;overflow:auto;padding:20px}dialog::backdrop{background:rgb(0 0 0/.45)}dialog>*+*{margin-top:12px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:6px;z-index:40;max-width:92vw;display:none}
 @media (max-width:760px){main{padding:14px 12px 60px}.top-in{padding:10px 12px 0}.deu{grid-template-columns:1fr;padding-left:6px}.deu .ac{justify-content:flex-start}.val{width:120px}}
+:root{--bg:#F4F6F3;--surface:#FFFFFF;--surface-2:#EEF2ED;--ink:#1E2B38;--ink-2:#5A6A70;--line:#DDE4DC;
+ --brand:#2D4E7F;--brand-ink:#FFFFFF;--accent:#0085A5;--trout:#6E8572;--ok:#2E7D4F;--warn:#9A6200;--bad:#B3261E;--info:#0085A5;
+ --ok-bg:#E2F0E6;--warn-bg:#F7EBD0;--bad-bg:#F8E1DE;--info-bg:#DCEFF4;--s1:#2D4E7F;--s2:#0085A5;--s3:#7A9180;--logo-ink:#064C81;
+ --font:Calibri,Carlito,"Segoe UI","Helvetica Neue",Arial,sans-serif;--display:var(--font)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0E1821;--surface:#15222D;--surface-2:#1C2B38;--ink:#E5ECEF;--ink-2:#A3B1B8;--line:#293A48;
+ --brand:#8DB0DE;--brand-ink:#0E1821;--accent:#4CC0DA;--trout:#A9BBAA;--ok:#6CC593;--warn:#E3B04B;--bad:#F07167;--info:#4CC0DA;
+ --ok-bg:#1B3427;--warn-bg:#382E15;--bad-bg:#3B1F1E;--info-bg:#15303A;--s1:#8DB0DE;--s2:#4CC0DA;--s3:#A9BBAA;--logo-ink:#FFFFFF}}
+:root[data-theme="dark"]{--bg:#0E1821;--surface:#15222D;--surface-2:#1C2B38;--ink:#E5ECEF;--ink-2:#A3B1B8;--line:#293A48;
+ --brand:#8DB0DE;--brand-ink:#0E1821;--accent:#4CC0DA;--trout:#A9BBAA;--ok:#6CC593;--warn:#E3B04B;--bad:#F07167;--info:#4CC0DA;
+ --ok-bg:#1B3427;--warn-bg:#382E15;--bad-bg:#3B1F1E;--info-bg:#15303A;--s1:#8DB0DE;--s2:#4CC0DA;--s3:#A9BBAA;--logo-ink:#FFFFFF}
+body{font-size:15.5px}
+h1,h2,h3{font-weight:700;letter-spacing:0}h2{font-size:1.55rem}h3{font-size:1.12rem}
+.top{background:var(--surface);color:var(--ink);border-bottom:1px solid var(--line)}
+.top-in{padding:10px 20px 0;gap:0 14px}
+.top h1{font-size:1.15rem;font-weight:700;color:var(--ink-2);gap:12px;flex:none}
+.logo-wrap{display:block;flex:none;line-height:0}.logo{display:block;height:34px;width:auto}.logo-oscuro{display:none!important}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .logo-claro{display:none!important}:root:not([data-theme="light"]) .logo-oscuro{display:block!important}}
+:root[data-theme="dark"] .logo-claro{display:none!important}:root[data-theme="dark"] .logo-oscuro{display:block!important}
+.app-t{padding-left:12px;border-left:1px solid var(--line);line-height:1.3}
+.who{font:inherit;font-size:.8rem;color:var(--ink-2);text-align:right;line-height:1.2;background:none;border:0;cursor:pointer;padding:4px}.who b{display:block;color:var(--ink);font-size:.86rem}
+.modbtn{display:inline-flex;align-items:center;gap:6px;font:600 .82rem var(--font);color:var(--ink-2)!important;background:var(--surface-2);border:1px solid var(--line);border-radius:99px;padding:5px 12px;text-decoration:none}.modbtn svg{width:16px;height:16px}.modbtn:hover{color:var(--brand)!important;border-color:var(--accent)}
+.top select{border-color:var(--line);background:var(--surface);color:var(--ink)}.top select option{color:inherit;background:var(--surface)}
+nav{margin:4px 0 0 -11px}nav button{color:var(--ink-2);opacity:1;font-weight:600;font-size:.93rem;padding:9px 11px 11px}nav button:hover{color:var(--brand)}nav button[aria-current]{color:var(--brand);border-bottom-color:var(--accent);font-weight:600}
+.btn.pri:hover{filter:brightness(1.1)}.panel,.tile{box-shadow:0 1px 2px rgb(30 43 56 / .05)}.tile b{font-size:1.5rem;font-weight:700}
+.seg button[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+dialog{border:0;border-radius:12px;box-shadow:0 20px 60px rgb(0 0 0 / .25)}dialog::backdrop{background:rgb(14 24 33 / .45)}
+@media (max-width:760px){.logo{height:28px}.top h1{font-size:1rem}.top-in{padding:8px 14px 0}.who,.modbtn span{display:none}.modbtn{padding:6px 8px}#rolb{order:5;width:100%;margin-top:6px}}
 [hidden]{display:none!important}.guardando .top::after{content:"Guardando…";position:absolute;right:20px;bottom:6px;font-size:.8rem}
 </style></head><body>
-<header class="top"><div class="top-in"><h1><span class="stripe"></span>Tesorería</h1><span class="sp"></span><button type="button" class="btn sm" id="who" style="background:transparent;color:inherit"></button><a class="btn sm" href="index.html" style="background:transparent">Módulos</a><label class="small" id="rolb" hidden>Ver como <select id="rol"><option value="ger">Gerencia</option><option value="tes">Yeader</option><option value="lec">Yessika (consulta)</option></select></label><nav id="nav"></nav></div></header>
+<header class="top"><div class="top-in"><h1><span class="logo-wrap"><img class="logo logo-claro" src="logo.svg" alt="Truchas Belmira" width="628" height="203"><img class="logo logo-oscuro" src="logo-blanco.svg" alt="" aria-hidden="true" width="628" height="203"></span><span class="app-t">Tesorería</span></h1><span class="sp"></span><label class="small" id="rolb" hidden>Ver como <select id="rol"><option value="ger">Gerencia</option><option value="tes">Yeader</option><option value="lec">Yessika (consulta)</option></select></label><button type="button" class="who" id="who"></button><a class="modbtn" href="index.html" title="Cambiar de módulo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Módulos</span></a><nav id="nav" aria-label="Secciones"></nav></div></header>
 <div class="test" id="pru" hidden>Modo prueba: nada de lo que hagas aquí mueve plata ni cambia Compras. Se puede restaurar en «Copia».</div>
 <main id="m"></main><dialog id="dlg"></dialog><div class="toast" id="toast" role="status"></div>
 <script>
@@ -341,7 +368,7 @@ async function restaurar(f){const j=JSON.parse(await f.text());if(j.tipo!=="belm
 async function iniciar(){$("#m").innerHTML='<p class="muted">Cargando…</p>';if(!window.supabase){$("#m").innerHTML='<div class="panel">No se pudo cargar la conexión. Revisa la señal y recarga la página.</div>';return}
   sb=supabase.createClient(CONFIG.url,CONFIG.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});const{data}=await sb.auth.getSession();if(!data.session){try{sessionStorage.setItem("belmira:volver",location.href)}catch{}location.replace("index.html");return}
   U=data.session.user;const am=U.app_metadata||{};ROL=am.rol==="admin"?"admin":am.modulos?.tesoreria||"";if(!ROL){$("#m").innerHTML='<div class="panel"><h2>Sin acceso a Tesorería</h2><p class="muted">Tu usuario no tiene este módulo. Pide a Gerencia que lo revise.</p></div>';return}
-  V.rol=ROL==="admin"?"ger":ROL==="tesoreria"?"tes":"lec";if(ROL==="tesoreria")V.tab="pa";$("#rolb").hidden=ROL!=="admin";const nom=U.user_metadata?.nombre||U.email;$("#who").textContent=nom;
+  V.rol=ROL==="admin"?"ger":ROL==="tesoreria"?"tes":"lec";if(ROL==="tesoreria")V.tab="pa";$("#rolb").hidden=ROL!=="admin";const nom=U.user_metadata?.nombre||U.email;$("#who").innerHTML=`<b>${esc(nom)}</b>${esc({admin:"Administrador",tesoreria:"Tesorería",lector:"Consulta"}[ROL]||ROL)} ▾`;
   if(window.BelAyuda){BelAyuda.iniciar({sb,modulo:"tesoreria",me:{id:U.id,email:U.email,nombre:nom},contexto:()=>({vista:V.tab})});$("#who").onclick=()=>BelAyuda.menu($("#who"),[{t:"Reportar un problema",f:()=>BelAyuda.reportar()}])}
   try{await cargar(true)}catch(e){$("#m").innerHTML=`<div class="panel">${esc(e.message)} <button class="btn" onclick="location.reload()">Recargar</button></div>`;return}pinta(1);setInterval(refrescar,60000);document.addEventListener("visibilitychange",refrescar)}
 iniciar();
